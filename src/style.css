@@ -232,7 +232,7 @@ h2 {
 /* Show the line breaks typed in a note. */
 .walk-note,
 #walk-note {
-  white-space: normal;
+  white-space: pre-line;
 }
 
 .text-input::placeholder {
