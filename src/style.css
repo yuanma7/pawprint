@@ -27,7 +27,8 @@ body {
 }
 
 button,
-input {
+input,
+textarea {
   border: 0;
   padding: 0;
   color: inherit;
@@ -218,6 +219,20 @@ h2 {
   background: var(--butter);
   border-radius: 20px;
   font-size: 17px;
+}
+
+.note-input {
+  display: block;
+  min-height: 56px;
+  padding: 16px 20px;
+  line-height: 24px;
+  resize: none;
+}
+
+/* Show the line breaks typed in a note. */
+.walk-note,
+#walk-note {
+  white-space: pre-line;
 }
 
 .text-input::placeholder {

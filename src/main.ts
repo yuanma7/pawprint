@@ -15,7 +15,7 @@ const todayButton = byId<HTMLButtonElement>('today');
 const yesterdayButton = byId<HTMLButtonElement>('yesterday');
 const otherDayButton = byId<HTMLButtonElement>('other-day');
 const minutesInput = byId<HTMLInputElement>('minutes');
-const noteInput = byId<HTMLInputElement>('note');
+const noteInput = byId<HTMLTextAreaElement>('note');
 const errorText = byId('error');
 const loggedBar = byId('logged');
 const walkSheet = byId<HTMLDialogElement>('walk-sheet');
@@ -119,6 +119,12 @@ function showUndo(id: string): void {
   undoTimer = window.setTimeout(hideUndo, UNDO_MS);
 }
 
+/** Makes the note box as tall as its text. */
+function fitNote(): void {
+  noteInput.style.height = 'auto';
+  noteInput.style.height = `${noteInput.scrollHeight}px`;
+}
+
 function changeMinutes(by: number): void {
   const current = parseInt(minutesInput.value, 10) || 0;
   minutesInput.value = String(Math.min(MAX_MINUTES, Math.max(5, current + by)));
@@ -131,6 +137,7 @@ otherDayButton.addEventListener('click', () => openCalendar(pickedDate ?? daysAg
 byId('less').addEventListener('click', () => changeMinutes(-5));
 byId('more').addEventListener('click', () => changeMinutes(5));
 minutesInput.addEventListener('input', clearError);
+noteInput.addEventListener('input', fitNote);
 
 byId('undo').addEventListener('click', () => {
   if (lastWalkId !== null) removeWalk(lastWalkId);
@@ -172,6 +179,7 @@ form.addEventListener('submit', (event) => {
   clearError();
   minutesInput.value = DEFAULT_MINUTES;
   noteInput.value = '';
+  noteInput.style.height = '';
   pickDate(daysAgo(0));
   renderWalks();
   showUndo(walk.id);

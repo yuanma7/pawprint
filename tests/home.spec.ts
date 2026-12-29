@@ -78,3 +78,18 @@ test('keeps walks saved by the first version', async ({ page }) => {
   await page.getByRole('button', { name: 'Delete walk' }).click();
   await expect(page.getByRole('listitem')).toHaveCount(0);
 });
+
+test('Enter in the note adds a line instead of saving', async ({ page }) => {
+  const note = page.getByLabel('Note (optional)');
+  await note.click();
+  await page.keyboard.type('River path');
+  await page.keyboard.press('Enter');
+  await page.keyboard.type('Met a beagle');
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  // innerText only has the line break if it is also shown on screen.
+  expect(await page.locator('.walk-note').innerText()).toBe('River path\nMet a beagle');
+  await expect(note).toHaveValue('');
+});
