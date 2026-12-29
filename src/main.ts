@@ -1,9 +1,199 @@
 import './style.css';
+import { startAccount } from './account';
+import { openCalendar } from './calendar';
+import { dateLabel, daysAgo, shortDate } from './dates';
+import { byId, closeOnBackdrop } from './dom';
+import { isWaiting, onSync, sync } from './sync';
+import { addWalk, loadWalks, removeWalk, type Walk } from './walks';
 
-const status = document.querySelector<HTMLParagraphElement>('#status');
+const DEFAULT_MINUTES = '30';
+const MAX_MINUTES = 600;
+const UNDO_MS = 3000;
 
-if (!status) {
-  throw new Error('Missing #status element in index.html');
+const form = byId<HTMLFormElement>('walk-form');
+const todayButton = byId<HTMLButtonElement>('today');
+const yesterdayButton = byId<HTMLButtonElement>('yesterday');
+const otherDayButton = byId<HTMLButtonElement>('other-day');
+const minutesInput = byId<HTMLInputElement>('minutes');
+const noteInput = byId<HTMLInputElement>('note');
+const errorText = byId('error');
+const loggedBar = byId('logged');
+const walkSheet = byId<HTMLDialogElement>('walk-sheet');
+
+// null means today, so the form stays right if the app is left open past midnight.
+let pickedDate: string | null = null;
+let lastWalkId: string | null = null;
+let openWalkId: string | null = null;
+let undoTimer: number | undefined;
+
+function renderDate(): void {
+  const date = pickedDate ?? daysAgo(0);
+  const isToday = date === daysAgo(0);
+  const isYesterday = date === daysAgo(1);
+  const isOther = !isToday && !isYesterday;
+
+  todayButton.setAttribute('aria-pressed', String(isToday));
+  yesterdayButton.setAttribute('aria-pressed', String(isYesterday));
+  otherDayButton.setAttribute('aria-pressed', String(isOther));
+  otherDayButton.textContent = isOther ? shortDate(date) : 'Other day';
+  otherDayButton.setAttribute(
+    'aria-label',
+    isOther ? `${shortDate(date)}, change walk date` : 'Other day, choose a date',
+  );
 }
 
-status.textContent = 'No walks logged yet';
+function walkItem(walk: Walk): HTMLLIElement {
+  const item = document.createElement('li');
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.setAttribute('aria-haspopup', 'dialog');
+  button.addEventListener('click', () => openWalk(walk));
+
+  const info = document.createElement('span');
+  info.className = 'walk-info';
+
+  const date = document.createElement('span');
+  date.className = 'walk-date';
+  date.textContent = dateLabel(walk.date);
+  info.append(date);
+
+  if (walk.note) {
+    const note = document.createElement('span');
+    note.className = 'walk-note';
+    note.textContent = walk.note;
+    info.append(note);
+  }
+
+  const minutes = document.createElement('span');
+  minutes.className = 'walk-minutes';
+  minutes.textContent = `${walk.minutes} min`;
+
+  button.append(info, minutes);
+  item.append(button);
+  return item;
+}
+
+function openWalk(walk: Walk): void {
+  openWalkId = walk.id;
+  byId('walk-title').textContent = dateLabel(walk.date);
+  byId('walk-minutes').textContent = `${walk.minutes} ${walk.minutes === 1 ? 'minute' : 'minutes'}`;
+  byId('walk-note').textContent = walk.note;
+  byId('walk-note').hidden = !walk.note;
+  walkSheet.showModal();
+}
+
+function renderWalks(): void {
+  const walks = loadWalks();
+  const list = byId('walks');
+  list.replaceChildren(...walks.map(walkItem));
+  list.hidden = walks.length === 0;
+  byId('empty').hidden = walks.length > 0;
+  byId('waiting').hidden = !isWaiting();
+}
+
+function pickDate(date: string): void {
+  pickedDate = date === daysAgo(0) ? null : date;
+  renderDate();
+}
+
+function showError(message: string): void {
+  hideUndo();
+  errorText.textContent = message;
+  errorText.hidden = false;
+}
+
+function clearError(): void {
+  errorText.hidden = true;
+}
+
+function hideUndo(): void {
+  clearTimeout(undoTimer);
+  lastWalkId = null;
+  loggedBar.hidden = true;
+}
+
+function showUndo(id: string): void {
+  hideUndo();
+  lastWalkId = id;
+  loggedBar.hidden = false;
+  undoTimer = window.setTimeout(hideUndo, UNDO_MS);
+}
+
+function changeMinutes(by: number): void {
+  const current = parseInt(minutesInput.value, 10) || 0;
+  minutesInput.value = String(Math.min(MAX_MINUTES, Math.max(5, current + by)));
+  clearError();
+}
+
+todayButton.addEventListener('click', () => pickDate(daysAgo(0)));
+yesterdayButton.addEventListener('click', () => pickDate(daysAgo(1)));
+otherDayButton.addEventListener('click', () => openCalendar(pickedDate ?? daysAgo(0), pickDate));
+byId('less').addEventListener('click', () => changeMinutes(-5));
+byId('more').addEventListener('click', () => changeMinutes(5));
+minutesInput.addEventListener('input', clearError);
+
+byId('undo').addEventListener('click', () => {
+  if (lastWalkId !== null) removeWalk(lastWalkId);
+  hideUndo();
+  renderWalks();
+  void sync();
+});
+
+byId('keep-walk').addEventListener('click', () => walkSheet.close());
+closeOnBackdrop(walkSheet);
+byId('delete-walk').addEventListener('click', () => {
+  if (openWalkId === null) return;
+  removeWalk(openWalkId);
+  if (openWalkId === lastWalkId) hideUndo();
+  walkSheet.close();
+  renderWalks();
+  byId('past-title').focus();
+  void sync();
+});
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+
+  const minutes = Number(minutesInput.value);
+  if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) {
+    showError(`Enter a duration from 1 to ${MAX_MINUTES} minutes.`);
+    minutesInput.focus();
+    return;
+  }
+
+  let walk: Walk;
+  try {
+    walk = addWalk({ date: pickedDate ?? daysAgo(0), minutes, note: noteInput.value.trim() });
+  } catch {
+    showError("This walk couldn't be saved. Check that your browser allows site storage.");
+    return;
+  }
+
+  clearError();
+  minutesInput.value = DEFAULT_MINUTES;
+  noteInput.value = '';
+  pickDate(daysAgo(0));
+  renderWalks();
+  showUndo(walk.id);
+  void sync();
+});
+
+// Keep the list current when another tab changes it or the day rolls over.
+window.addEventListener('storage', renderWalks);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') {
+    renderDate();
+    renderWalks();
+    void sync();
+  }
+});
+
+renderDate();
+onSync(renderWalks);
+startAccount(() => {
+  hideUndo();
+  if (walkSheet.open) walkSheet.close();
+  renderWalks();
+});
+renderWalks();
+void sync();

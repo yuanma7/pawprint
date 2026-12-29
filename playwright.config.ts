@@ -1,22 +1,44 @@
 import { defineConfig, devices } from '@playwright/test';
 
 const isCI = !!process.env.CI;
+const phone = devices['Pixel 7'];
+const accountBuild = 'node_modules/.cache/pawprint-account';
 
 export default defineConfig({
   testDir: './tests',
+  fullyParallel: true,
   // In CI, fail if someone leaves a test.only behind.
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
-  use: {
-    baseURL: 'http://localhost:4173',
-    trace: 'on-first-retry',
-  },
-  projects: [{ name: 'mobile-chrome', use: { ...devices['Pixel 7'] } }],
-  // Playwright builds and starts the app, then stops it after the tests.
-  webServer: {
-    command: 'npm run build && npm run preview',
-    url: 'http://localhost:4173',
-    reuseExistingServer: false,
-  },
+  use: { trace: 'on-first-retry' },
+  projects: [
+    {
+      name: 'on-device',
+      testMatch: 'home.spec.ts',
+      use: { ...phone, baseURL: 'http://localhost:4173' },
+    },
+    {
+      name: 'with-account',
+      testMatch: 'account.spec.ts',
+      use: { ...phone, baseURL: 'http://localhost:4174' },
+    },
+  ],
+  // Playwright builds and starts the app twice, without and with accounts, then stops both.
+  // Vite allows one preview per project unless told otherwise, hence --bypass-lock.
+  // These settings win over .env.local, so tests never reach a real database.
+  webServer: [
+    {
+      command: 'npm run build && npm run preview',
+      url: 'http://localhost:4173',
+      reuseExistingServer: false,
+      env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_PUBLISHABLE_KEY: '' },
+    },
+    {
+      command: `npx vite build --outDir ${accountBuild} --emptyOutDir && npx vite preview --outDir ${accountBuild} --port 4174 --strictPort --bypass-lock`,
+      url: 'http://localhost:4174',
+      reuseExistingServer: false,
+      env: { VITE_SUPABASE_URL: 'http://supabase.test', VITE_SUPABASE_PUBLISHABLE_KEY: 'test-key' },
+    },
+  ],
 });

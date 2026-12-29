@@ -1,8 +1,80 @@
 import { test, expect } from '@playwright/test';
 
-test('shows the empty walk log', async ({ page }) => {
+test.beforeEach(async ({ page }) => {
+  await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
+  await page.clock.setFixedTime(new Date(2026, 5, 17, 12));
   await page.goto('/');
+});
 
+test('shows the empty walk log', async ({ page }) => {
   await expect(page.getByRole('heading', { name: 'Pawprint' })).toBeVisible();
   await expect(page.getByText('No walks logged yet')).toBeVisible();
+});
+
+test('logs a walk and keeps it after a reload', async ({ page }) => {
+  await page.getByRole('button', { name: 'Yesterday' }).click();
+  await page.getByRole('button', { name: '5 minutes more' }).click();
+  await page.getByLabel('Note (optional)').fill('River path');
+  await page.getByRole('button', { name: 'Log walk' }).click();
+
+  await expect(page.getByText('Walk logged')).toBeVisible();
+  await page.reload();
+
+  const walk = page.getByRole('listitem');
+  await expect(walk).toHaveCount(1);
+  await expect(walk).toContainText('Yesterday');
+  await expect(walk).toContainText('River path');
+  await expect(walk).toContainText('35 min');
+  await expect(page.getByText('No walks logged yet')).toBeHidden();
+});
+
+test('picks an earlier day in the calendar and sorts newest first', async ({ page }) => {
+  await page.getByRole('button', { name: 'Other day' }).click();
+  await expect(page.getByRole('button', { name: 'Thursday, June 18, 2026' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Next month' })).toBeDisabled();
+  await page.getByRole('button', { name: 'Previous month' }).click();
+  await page.getByRole('button', { name: 'Wednesday, May 20, 2026' }).click();
+  await expect(page.getByRole('dialog')).toBeHidden();
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await page.getByRole('button', { name: 'Log walk' }).click();
+
+  await expect(page.getByRole('listitem')).toContainText(['Today', 'Wed, May 20']);
+});
+
+test('undoes the walk just logged', async ({ page }) => {
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await page.getByRole('button', { name: 'Undo' }).click();
+
+  await expect(page.getByText('No walks logged yet')).toBeVisible();
+});
+
+test('rejects a duration that is out of range', async ({ page }) => {
+  await page.getByLabel('Duration in minutes').fill('0');
+  await page.getByRole('button', { name: 'Log walk' }).click();
+
+  await expect(page.getByText('Enter a duration from 1 to 600 minutes.')).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+});
+
+test('deletes a walk', async ({ page }) => {
+  await page.getByLabel('Note (optional)').fill('River path');
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await page.getByRole('listitem').getByRole('button').click();
+  await expect(page.getByRole('dialog')).toContainText('River path');
+  await page.getByRole('button', { name: 'Delete walk' }).click();
+
+  await expect(page.getByText('No walks logged yet')).toBeVisible();
+});
+
+test('keeps walks saved by the first version', async ({ page }) => {
+  await page.evaluate(() => {
+    const walk = { id: 1781000000000, date: '2026-06-16', minutes: 45, note: 'Old walk' };
+    localStorage.setItem('pawprint.walks', JSON.stringify([walk]));
+  });
+  await page.reload();
+
+  await expect(page.getByRole('listitem')).toContainText('Old walk');
+  await page.getByRole('listitem').getByRole('button').click();
+  await page.getByRole('button', { name: 'Delete walk' }).click();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
 });

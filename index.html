@@ -3,13 +3,208 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#FFC233" />
     <title>Pawprint</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Gabarito:wght@700&display=swap"
+    />
   </head>
   <body>
-    <main>
-      <h1>Pawprint</h1>
-      <p id="status"></p>
+    <svg hidden>
+      <symbol id="dog" viewBox="0 0 132 104">
+        <path d="M34 104C28 58 38 16 66 16s38 42 32 88z" fill="#8A5528" />
+        <path d="M66 16c-5 0-9 1-12 4 6 14 6 34 4 50h16c-2-16-2-36 4-50-3-3-7-4-12-4z" fill="#FFF4DA" />
+        <path d="M45 22C28 14 14 26 12 48c-1 16 5 28 14 28 11 0 14-14 15-28 1-10 3-18 4-26z" fill="#4A2C16" />
+        <path d="M87 22c17-8 31 4 33 26 1 16-5 28-14 28-11 0-14-14-15-28-1-10-3-18-4-26z" fill="#4A2C16" />
+        <ellipse cx="66" cy="76" rx="23" ry="19" fill="#FFF4DA" />
+        <circle cx="51" cy="50" r="4.5" fill="#2B1B0E" />
+        <circle cx="81" cy="50" r="4.5" fill="#2B1B0E" />
+        <path d="M57 64c0-4 4-6 9-6s9 2 9 6c0 5-5 9-9 9s-9-4-9-9z" fill="#2B1B0E" />
+        <path
+          d="M66 73v6m0 0c-2 5-9 5-11 1m11-1c2 5 9 5 11 1"
+          fill="none"
+          stroke="#2B1B0E"
+          stroke-width="2.5"
+          stroke-linecap="round"
+        />
+      </symbol>
+      <symbol id="paws" viewBox="0 0 132 24">
+        <rect x="14" y="0" width="30" height="21" rx="10.5" fill="#8A5528" />
+        <rect x="88" y="0" width="30" height="21" rx="10.5" fill="#8A5528" />
+        <path
+          d="M24 12v7M34 12v7M98 12v7M108 12v7"
+          stroke="#4A2C16"
+          stroke-width="2.5"
+          stroke-linecap="round"
+        />
+      </symbol>
+    </svg>
+
+    <main id="sign-in" class="app" hidden>
+      <header class="header">
+        <h1>Pawprint</h1>
+        <svg class="dog" aria-hidden="true" width="132" height="104"><use href="#dog" /></svg>
+      </header>
+      <svg class="paws" aria-hidden="true" width="132" height="24"><use href="#paws" /></svg>
+
+      <div class="panel">
+        <form id="sign-in-form" class="sign-in-form" aria-label="Sign in" novalidate>
+          <div id="ask-email" class="sign-in-step">
+            <h2>Sign in</h2>
+            <p>Keep every walk safe, and see them on all your devices. No password needed.</p>
+            <p id="adopt-note" hidden>Walks already on this device will be added to your account.</p>
+            <div class="field">
+              <label class="label" for="email">Email</label>
+              <input
+                id="email"
+                class="text-input"
+                type="email"
+                autocomplete="email"
+                placeholder="name@example.com"
+                required
+              />
+            </div>
+          </div>
+          <div id="email-sent" class="sign-in-step" hidden>
+            <h2 id="sent-title" tabindex="-1">Check your email</h2>
+            <p>We sent a sign-in link to <strong id="sent-to"></strong>. Open it on this device.</p>
+            <p>Nothing there after a few minutes? Look in your spam folder.</p>
+          </div>
+        </form>
+      </div>
+
+      <div class="actions">
+        <p id="sign-in-error" class="error" role="alert" hidden></p>
+        <button type="submit" id="send-link" form="sign-in-form" class="submit">Send me a link</button>
+        <button type="button" id="change-email" class="secondary" hidden>Use a different email</button>
+      </div>
     </main>
+
+    <main id="home" class="app" hidden>
+      <header class="header">
+        <h1>Pawprint</h1>
+        <svg class="dog" aria-hidden="true" width="132" height="104"><use href="#dog" /></svg>
+      </header>
+      <svg class="paws" aria-hidden="true" width="132" height="24"><use href="#paws" /></svg>
+      <button type="button" id="open-account" class="open-account" aria-label="Your account" hidden></button>
+
+      <div class="panel">
+        <form id="walk-form" class="walk-form" aria-label="Log a walk" novalidate>
+          <div class="field">
+            <span id="date-label" class="label">Date</span>
+            <div class="days" role="group" aria-labelledby="date-label">
+              <button type="button" id="today">Today</button>
+              <button type="button" id="yesterday">Yesterday</button>
+              <button type="button" id="other-day" aria-haspopup="dialog">Other day</button>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="minutes">Duration in minutes</label>
+            <div class="duration">
+              <button type="button" id="less" aria-label="5 minutes less">
+                <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28"><path d="M5 14h18" /></svg>
+              </button>
+              <input id="minutes" type="number" inputmode="numeric" min="1" max="600" value="30" />
+              <button type="button" id="more" aria-label="5 minutes more">
+                <svg aria-hidden="true" width="28" height="28" viewBox="0 0 28 28"><path d="M5 14h18M14 5v18" /></svg>
+              </button>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="note">Note (optional)</label>
+            <input
+              id="note"
+              class="text-input"
+              type="text"
+              maxlength="120"
+              autocomplete="off"
+              placeholder="How did it go?"
+            />
+          </div>
+        </form>
+
+        <section class="past" aria-labelledby="past-title">
+          <h2 id="past-title" tabindex="-1">Past walks</h2>
+          <p id="waiting" class="waiting" role="status" hidden>Saved on this device. Will upload when there's a connection.</p>
+          <ul id="walks" class="walks"></ul>
+          <div id="empty" class="empty" hidden>
+            <svg
+              aria-hidden="true"
+              width="150"
+              height="138"
+              viewBox="0 0 150 138"
+              fill="none"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <rect x="62" y="4" width="26" height="34" rx="8" fill="#2B1B0E" />
+              <path d="M75 34C40 44 30 104 62 110C92 115 104 62 77 36" stroke="#C77700" stroke-width="8" />
+              <path d="M74 34C58 52 52 84 70 88C88 91 92 58 76 36" stroke="#C77700" stroke-width="8" />
+              <path d="M78 34C108 42 116 70 114 98" stroke="#C77700" stroke-width="8" />
+              <path d="M75 26v10c0 8 12 8 12 0" stroke="#2B1B0E" stroke-width="6" />
+              <circle cx="114" cy="105" r="6" stroke="#2B1B0E" stroke-width="4" />
+              <path d="M114 112v6m0 0c-7 0-8 14 0 14s8-9 5-12" stroke="#2B1B0E" stroke-width="4.5" />
+            </svg>
+            <p class="empty-title">No walks logged yet</p>
+            <p class="empty-text">Your first walk will show up here.</p>
+          </div>
+        </section>
+      </div>
+
+      <div class="actions">
+        <div role="status">
+          <p id="error" class="error" hidden></p>
+          <div id="logged" class="logged" hidden>
+            <span>Walk logged</span>
+            <button type="button" id="undo">Undo</button>
+          </div>
+        </div>
+        <button type="submit" form="walk-form" class="submit">Log walk</button>
+      </div>
+    </main>
+
+    <dialog id="calendar" class="sheet" aria-label="Choose a walk date">
+      <div class="sheet-body">
+        <div class="calendar-head">
+          <button type="button" id="prev-month" aria-label="Previous month">
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+          </button>
+          <h2 id="month-name" aria-live="polite"></h2>
+          <button type="button" id="next-month" aria-label="Next month">
+            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
+          </button>
+        </div>
+        <div class="weekdays" aria-hidden="true">
+          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span
+          ><span>Sat</span>
+        </div>
+        <div id="month-days" class="month-days"></div>
+        <button type="button" id="cancel-calendar" class="secondary">Cancel</button>
+      </div>
+    </dialog>
+
+    <dialog id="walk-sheet" class="sheet" aria-labelledby="walk-title">
+      <div class="sheet-body">
+        <h2 id="walk-title"></h2>
+        <p id="walk-minutes" class="sheet-text"></p>
+        <p id="walk-note" class="sheet-text"></p>
+        <button type="button" id="delete-walk" class="submit">Delete walk</button>
+        <button type="button" id="keep-walk" class="secondary">Keep it</button>
+      </div>
+    </dialog>
+
+    <dialog id="account-sheet" class="sheet" aria-labelledby="account-title">
+      <div class="sheet-body">
+        <h2 id="account-title">Your account</h2>
+        <p id="account-email" class="sheet-text"></p>
+        <p id="account-waiting" class="sheet-text" hidden></p>
+        <button type="button" id="sign-out" class="submit">Sign out</button>
+        <button type="button" id="close-account" class="secondary">Close</button>
+      </div>
+    </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>
