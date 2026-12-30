@@ -1,7 +1,9 @@
+import { showPhoto } from './photos';
+
 const SVG = 'http://www.w3.org/2000/svg';
 
-/** A paw in a marigold shape, for a dog with no photo. The class sets its size. */
-export function avatar(className: string): HTMLSpanElement {
+/** A dog's photo, or a paw until there is one. The class sets its size. */
+export function avatar(className: string, photo?: string | null): HTMLSpanElement {
   const span = document.createElement('span');
   span.className = `avatar ${className}`;
   span.setAttribute('aria-hidden', 'true');
@@ -11,5 +13,6 @@ export function avatar(className: string): HTMLSpanElement {
   use.setAttribute('href', '#icon-paw');
   svg.append(use);
   span.append(svg);
+  if (photo) showPhoto(span, photo);
   return span;
 }

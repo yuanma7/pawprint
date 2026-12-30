@@ -1,0 +1,216 @@
+import { test, expect, type Page } from '@playwright/test';
+import { continueAsGuest, fakeSupabase, openLink, USER } from './fake-supabase';
+
+/** A large photo, as a phone would take it: with its location hidden inside. */
+async function photo(page: Page, name = 'walk.jpg', color = 'green') {
+  const data = await page.evaluate((fill) => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3000;
+    canvas.height = 2000;
+    const context = canvas.getContext('2d')!;
+    context.fillStyle = fill;
+    context.fillRect(0, 0, 3000, 2000);
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  }, color);
+  const jpeg = Buffer.from(data, 'base64');
+  const details = Buffer.from('Exif\0\0GPS 40.7812 -73.9665');
+  const header = Buffer.from([0xff, 0xe1, 0, details.length + 2]);
+  const buffer = Buffer.concat([jpeg.subarray(0, 2), header, details, jpeg.subarray(2)]);
+  return { name, mimeType: 'image/jpeg', buffer };
+}
+
+const openLog = (page: Page) => page.getByRole('button', { name: 'Log walk' }).click();
+const save = (page: Page) => page.getByRole('button', { name: 'Save' }).click();
+const shots = (page: Page) => page.getByRole('button', { name: /^Open photo/ });
+
+/** True once the picture is really drawn, not just present on the page. */
+const isDrawn = (page: Page, selector: string) =>
+  expect.poll(() => page.locator(selector).first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
+
+test('a guest can keep photos of a walk on this device', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await continueAsGuest(page);
+  await openLog(page);
+  await page.getByLabel('Add photos').setInputFiles([await photo(page), await photo(page, 'b.jpg', 'red')]);
+  await expect(shots(page)).toHaveCount(2);
+  await save(page);
+  await expect(page.getByText('Walk logged')).toBeVisible();
+
+  await page.reload();
+  await expect(page.getByRole('img', { name: '2 photos' })).toBeVisible();
+  await isDrawn(page, '.walk-shot img');
+  await page.locator('#walks').getByRole('button').click();
+  await shots(page).first().click();
+  await expect(page.getByRole('dialog')).toBeVisible();
+  await page.getByRole('button', { name: 'Close' }).click();
+
+  await page.getByRole('button', { name: 'Remove photo 1' }).click();
+  await expect(shots(page)).toHaveCount(1);
+  await save(page);
+  await expect(page.getByRole('img', { name: '1 photo' })).toBeVisible();
+  expect(server.photos.size).toBe(0);
+});
+
+test('makes photos smaller and removes their location before uploading', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await openLog(page);
+  const original = await photo(page);
+  expect(original.buffer.includes('GPS 40.7812')).toBe(true);
+  await page.getByLabel('Add photos').setInputFiles(original);
+  await expect(shots(page)).toHaveCount(1);
+  await save(page);
+
+  await expect.poll(() => server.photos.size).toBe(1);
+  const [[path, uploaded]] = server.photos;
+  const [walk] = server.rows.values();
+  expect(path).toBe(`${USER.id}/${walk.photo_ids[0]}.jpg`);
+  expect(uploaded.includes('GPS')).toBe(false);
+  const size = await page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/jpeg;base64,${data}`;
+    await image.decode();
+    return [image.naturalWidth, image.naturalHeight];
+  }, uploaded.toString('base64'));
+  expect(size).toEqual([1280, 853]);
+});
+
+test('shows photos on another device, and removes them everywhere', async ({ page, context, browser, baseURL }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await openLog(page);
+  await page.getByLabel('Add photos').setInputFiles(await photo(page));
+  await expect(shots(page)).toHaveCount(1);
+  await save(page);
+  await expect.poll(() => server.photos.size).toBe(1);
+
+  const computer = await browser.newContext({ baseURL });
+  const other = await fakeSupabase(computer);
+  other.rows = server.rows;
+  other.photos = server.photos;
+  const computerPage = await computer.newPage();
+  await openLink(computerPage);
+  await isDrawn(computerPage, '.walk-shot img');
+
+  await computerPage.locator('#walks').getByRole('button').click();
+  await computerPage.getByRole('button', { name: 'Delete' }).click();
+  await computerPage.getByRole('button', { name: 'Delete walk' }).click();
+  await expect.poll(() => server.photos.size).toBe(0);
+  await computer.close();
+});
+
+test('uploads the walk even when its photo has to wait', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  server.photosDown = true;
+  await openLog(page);
+  await page.getByLabel('Add photos').setInputFiles(await photo(page));
+  await expect(shots(page)).toHaveCount(1);
+  await save(page);
+  await expect.poll(() => server.rows.size).toBe(1);
+  await expect(page.getByText('Saved on this device.')).toBeVisible();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByText("1 photo hasn't uploaded yet")).toBeVisible();
+
+  server.photosDown = false;
+  await page.reload();
+  await expect.poll(() => server.photos.size).toBe(1);
+  await expect(page.getByText('Saved on this device.')).toBeHidden();
+});
+
+test("a guest's photos move into their account, and sign-out clears them", async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await continueAsGuest(page);
+  await page.getByRole('button', { name: 'Dogs', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a dog' }).click();
+  await page.getByLabel('Name').fill('Biscuit');
+  await page.getByLabel('Add photo', { exact: true }).setInputFiles(await photo(page));
+  await expect(page.getByText('Change photo')).toBeVisible();
+  await save(page);
+  await isDrawn(page, '#dogs .avatar img');
+
+  await page.goto('about:blank');
+  await openLink(page);
+  await expect.poll(() => server.photos.size).toBe(1);
+  expect([...server.dogs.values()].map((dog) => `${USER.id}/${dog.photo_id}.jpg`)).toEqual([...server.photos.keys()]);
+  await expect(page.getByText('Saved on this device.')).toBeHidden();
+
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  const left = () =>
+    page.evaluate(
+      () =>
+        new Promise<number>((resolve) => {
+          const opening = indexedDB.open('pawprint');
+          opening.onsuccess = () => {
+            const count = opening.result.transaction('photos').objectStore('photos').count();
+            count.onsuccess = () => {
+              opening.result.close();
+              resolve(count.result);
+            };
+          };
+        }),
+    );
+  await expect.poll(left).toBe(0);
+  expect(server.photos.size).toBe(1);
+});
+
+test('changing a dog photo removes the old one', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await page.getByRole('button', { name: 'Dogs', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a dog' }).click();
+  await page.getByLabel('Name').fill('Biscuit');
+  await page.getByLabel('Add photo', { exact: true }).setInputFiles(await photo(page));
+  await expect(page.getByText('Change photo')).toBeVisible();
+  await save(page);
+  await expect.poll(() => server.photos.size).toBe(1);
+  const [first] = server.photos.keys();
+
+  await page.getByRole('button', { name: 'Edit Biscuit' }).click();
+  await page.getByLabel('Change photo').setInputFiles(await photo(page, 'b.jpg', 'red'));
+  await save(page);
+  await expect.poll(() => server.photos.size === 1 && !server.photos.has(first)).toBe(true);
+});
+
+test('takes up to 4 photos, and explains a file it cannot open', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await continueAsGuest(page);
+  await openLog(page);
+  const broken = { name: 'broken.jpg', mimeType: 'image/jpeg', buffer: Buffer.from('not a photo') };
+  await page.getByLabel('Add photos').setInputFiles(broken);
+  await expect(page.getByText("That photo couldn't be opened.")).toBeVisible();
+
+  const one = await photo(page);
+  await page.getByLabel('Add photos').setInputFiles([one, one, one, one, one]);
+  await expect(shots(page)).toHaveCount(4);
+  await expect(page.getByText('You can add up to 4 photos.')).toBeVisible();
+  await expect(page.getByLabel('Add photos')).toBeHidden();
+});
+
+test('forgets photos of a walk that was not saved', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await continueAsGuest(page);
+  await openLog(page);
+  await page.getByLabel('Add photos').setInputFiles(await photo(page));
+  await expect(shots(page)).toHaveCount(1);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await openLog(page);
+  await expect(shots(page)).toHaveCount(0);
+});
+
+test('carries on when the answer to an upload got lost', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  server.loseNextPhotoAnswer = true;
+  await openLog(page);
+  await page.getByLabel('Add photos').setInputFiles(await photo(page));
+  await save(page);
+  await expect(page.getByText('Saved on this device.')).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('img', { name: '1 photo' })).toBeVisible();
+  await expect(page.getByText('Saved on this device.')).toBeHidden();
+  await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.includes('photo-jobs')))).toBe(false);
+  expect(server.photos.size).toBe(1);
+});

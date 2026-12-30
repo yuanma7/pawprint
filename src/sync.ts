@@ -1,4 +1,5 @@
 import { readDogs, waitingDogs, writeDogs, type Dog } from './dogs';
+import { syncPhotos, waitingPhotos } from './photos';
 import { supabase } from './supabase';
 import { currentAccount, readStored, waitingCount, writeStored, type Walk } from './walks';
 
@@ -17,6 +18,7 @@ interface WalkRow {
   place_lat: number | null;
   place_lng: number | null;
   dog_ids: string[];
+  photo_ids: string[];
   created_at: string;
 }
 
@@ -25,13 +27,14 @@ interface DogRow {
   name: string;
   breed: string;
   birthday: string | null;
+  photo_id: string | null;
   gone: boolean;
   created_at: string;
 }
 
 const COLUMNS =
-  'id, date, start_time, minutes, note, place_name, place_address, place_id, place_lat, place_lng, dog_ids, created_at';
-const DOG_COLUMNS = 'id, name, breed, birthday, gone, created_at';
+  'id, date, start_time, minutes, note, place_name, place_address, place_id, place_lat, place_lng, dog_ids, photo_ids, created_at';
+const DOG_COLUMNS = 'id, name, breed, birthday, photo_id, gone, created_at';
 
 function toRow(walk: Walk): WalkRow {
   return {
@@ -46,6 +49,7 @@ function toRow(walk: Walk): WalkRow {
     place_lat: walk.place?.lat ?? null,
     place_lng: walk.place?.lng ?? null,
     dog_ids: walk.dogs ?? [],
+    photo_ids: walk.photos ?? [],
     created_at: new Date(walk.createdAt).toISOString(),
   };
 }
@@ -67,6 +71,7 @@ function fromRow(row: WalkRow): Walk {
         }
       : null,
     dogs: row.dog_ids ?? [],
+    photos: row.photo_ids ?? [],
     createdAt: Date.parse(row.created_at),
     synced: true,
   };
@@ -77,12 +82,14 @@ const toDogRow = (dog: Dog): DogRow => ({
   name: dog.name,
   breed: dog.breed,
   birthday: dog.birthday,
+  photo_id: dog.photo ?? null,
   gone: dog.gone ?? false,
   created_at: new Date(dog.createdAt).toISOString(),
 });
 
-const fromDogRow = ({ created_at, ...row }: DogRow): Dog => ({
+const fromDogRow = ({ created_at, photo_id, ...row }: DogRow): Dog => ({
   ...row,
+  photo: photo_id,
   createdAt: Date.parse(created_at),
   synced: true,
 });
@@ -97,10 +104,11 @@ export function onSync(listener: () => void): void {
   onChange = listener;
 }
 
-/** True when a walk or dog couldn't be uploaded and is only on this device for now. */
+/** True when a walk, dog or photo couldn't be uploaded and is only on this device for now. */
 export function isWaiting(): boolean {
   const account = currentAccount();
-  return failed && account !== null && waitingCount(account) + waitingDogs(account) > 0; // a guest's are never uploaded
+  if (!failed || account === null) return false; // a guest's are never uploaded
+  return waitingCount(account) + waitingDogs(account) + waitingPhotos(account) > 0;
 }
 
 type Client = NonNullable<typeof supabase>;
@@ -172,6 +180,10 @@ async function syncOnce(account: string): Promise<void> {
   const pendingIds = new Set(pending.map((walk) => walk.id));
   const fromDatabase = rows.filter((row) => !pendingIds.has(row.id)).map(fromRow);
   writeStored(account, [...pending, ...fromDatabase]);
+
+  // Photos last, as they are slow: everything else is safe and on show by now.
+  onChange();
+  await syncPhotos(supabase, account);
 }
 
 async function run(): Promise<void> {

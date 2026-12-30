@@ -10,6 +10,7 @@ export interface Walk {
   note: string;
   place?: Place | null;
   dogs?: string[]; // ids, missing on walks logged before dogs were added
+  photos?: string[]; // ids, at most 4
   createdAt: number;
   synced?: boolean; // the database has it
   deleted?: boolean; // hidden here, and still to be deleted from the database
@@ -83,7 +84,7 @@ export function loadWalks(): Walk[] {
     );
 }
 
-export function addWalk(walk: Pick<Walk, 'date' | 'time' | 'minutes' | 'note' | 'place' | 'dogs'>): Walk {
+export function addWalk(walk: Pick<Walk, 'date' | 'time' | 'minutes' | 'note' | 'place' | 'dogs' | 'photos'>): Walk {
   const added = { ...walk, id: newId(), createdAt: Date.now() };
   writeStored(accountId, [...readStored(accountId), added]);
   return added;

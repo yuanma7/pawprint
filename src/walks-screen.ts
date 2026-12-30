@@ -3,6 +3,7 @@ import { dateLabel, daysAgo, daysSinceMonday, durationLabel, timeLabel } from '.
 import { byId } from './dom';
 import { allDogs, dogNames, loadDogs, type Dog } from './dogs';
 import { openWalk, openNewWalk } from './log-screen';
+import { showPhoto } from './photos';
 import { isWaiting } from './sync';
 import { loadWalks, type Walk } from './walks';
 
@@ -35,12 +36,23 @@ function walkItem(walk: Walk, everyDog: Dog[]): HTMLLIElement {
   if (dogs.length > 0) {
     const pack = document.createElement('span');
     pack.className = 'walk-dogs';
-    pack.append(...dogs.map(() => avatar('avatar-walk')), line('walk-dog-names', dogNames(dogs)));
+    pack.append(...dogs.map((dog) => avatar('avatar-walk', dog.photo)), line('walk-dog-names', dogNames(dogs)));
     info.append(pack);
   }
   if (walk.note) info.append(line('walk-note', walk.note));
 
-  button.append(info, line('walk-minutes', durationLabel(walk.minutes)));
+  const side = document.createElement('span');
+  side.className = 'walk-side';
+  if (walk.photos?.length) {
+    const shot = line('walk-shot', '');
+    shot.setAttribute('role', 'img');
+    shot.setAttribute('aria-label', walk.photos.length === 1 ? '1 photo' : `${walk.photos.length} photos`);
+    showPhoto(shot, walk.photos[0]);
+    side.append(shot);
+  }
+  side.append(line('walk-minutes', durationLabel(walk.minutes)));
+
+  button.append(info, side);
   item.append(button);
   return item;
 }
@@ -52,7 +64,7 @@ function dogWeek(dog: Dog, minutes: number, most: number): HTMLLIElement {
   bar.style.width = minutes ? `max(12px, ${Math.round((minutes / most) * 100)}%)` : '0';
   track.append(bar);
   const item = document.createElement('li');
-  item.append(avatar('avatar-week'), line('dog-week-name', dog.name), track, line('dog-week-total', durationLabel(minutes)));
+  item.append(avatar('avatar-week', dog.photo), line('dog-week-name', dog.name), track, line('dog-week-total', durationLabel(minutes)));
   return item;
 }
 

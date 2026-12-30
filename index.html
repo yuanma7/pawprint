@@ -299,6 +299,18 @@
               placeholder="How did it go?"
             ></textarea>
           </div>
+          <div class="field">
+            <span id="shots-label" class="label">Photos (optional)</span>
+            <div id="shots" class="shots is-empty" role="group" aria-labelledby="shots-label">
+              <label id="add-shots" class="add-shots">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6z" />
+                </svg>
+                <span>Add up to 4 photos</span>
+                <input id="shots-input" type="file" accept="image/*" multiple aria-label="Add photos" />
+              </label>
+            </div>
+          </div>
         </main>
         <div class="actions">
           <p id="error" class="error" role="alert" hidden></p>
@@ -320,6 +332,11 @@
           </button>
         </header>
         <main id="dog-panel" class="panel fields">
+          <label class="dog-photo">
+            <span id="dog-photo"></span>
+            <span id="dog-photo-text">Add photo</span>
+            <input id="dog-photo-input" type="file" accept="image/*" />
+          </label>
           <div class="field">
             <label class="label" for="dog-name">Name</label>
             <input
@@ -435,6 +452,11 @@
           <button type="button" id="time-cancel" class="secondary">Cancel</button>
         </div>
       </div>
+    </dialog>
+
+    <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo">
+      <img id="viewer-image" alt="" />
+      <button type="button" id="close-viewer" class="secondary">Close</button>
     </dialog>
 
     <dialog id="delete-sheet" class="sheet" aria-labelledby="delete-title">
