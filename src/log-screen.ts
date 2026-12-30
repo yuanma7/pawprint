@@ -249,7 +249,9 @@ form.addEventListener('submit', async (event) => {
 byId('delete-walk').addEventListener('click', () => {
   const walk = editing;
   if (!walk) return;
-  const text = `${walk.place?.name ?? 'Walk'}, ${dateLabel(walk.date)}, ${durationLabel(walk.minutes)}. You can’t undo this.`;
+  const day = dateLabel(walk.date).replace(/^(Today|Yesterday)$/, (name) => name.toLowerCase());
+  const when = walk.time ? `${day} at ${timeLabel(walk.time)}` : day;
+  const text = `${walk.place?.name ?? 'Walk'}, ${when}, ${durationLabel(walk.minutes)}. You can’t undo this.`;
   confirmDelete('Delete this walk?', text, 'Delete walk', () => {
     removeWalk(walk.id);
     dropPhotos(walk.photos ?? []);

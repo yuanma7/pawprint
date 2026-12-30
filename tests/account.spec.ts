@@ -1,5 +1,5 @@
 import { test, expect } from '@playwright/test';
-import { continueAsGuest, fakeSupabase, logWalk, notes, openLink, signIn, USER } from './fake-supabase';
+import { continueAsGuest, dogsIn, fakeSupabase, logWalk, notes, openLink, signIn, USER } from './fake-supabase';
 import { addDog, pickTime } from './helpers';
 
 test('signs in with a password', async ({ page, context }) => {
@@ -35,6 +35,9 @@ test('creates an account and asks to confirm the email', async ({ page, context 
   await page.getByLabel('Email').fill('new@example.com');
   await page.getByLabel('Password').fill('short');
   await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Enter your first name.')).toBeVisible();
+  await page.getByRole('textbox', { name: 'First name' }).fill('Alex');
+  await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByText('Use at least 8 characters')).toBeVisible();
   expect(server.emails).toEqual([]);
 
@@ -43,6 +46,7 @@ test('creates an account and asks to confirm the email', async ({ page, context 
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   await expect(page.getByText('new@example.com')).toBeVisible();
   expect(server.emails).toEqual(['signup new@example.com']);
+  expect(server.firstName).toBe('Alex');
 
   server.emailStatus = 429;
   await page.getByRole('button', { name: 'Send again' }).click();
@@ -53,6 +57,7 @@ test('points people who already have an account to sign in', async ({ page, cont
   await fakeSupabase(context);
   await page.goto('/');
   await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('textbox', { name: 'First name' }).fill('Sam');
   await page.getByLabel('Email').fill(USER.email);
   await page.getByLabel('Password').fill('long enough');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -294,6 +299,7 @@ test('a guest can confirm a new account from the email', async ({ page, context 
   await logWalk(page, 'Before the account');
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByRole('textbox', { name: 'First name' }).fill('Alex');
   await page.getByLabel('Email').fill('new@example.com');
   await page.getByLabel('Password').fill('long enough');
   await page.getByRole('button', { name: 'Create account' }).click();
@@ -325,8 +331,8 @@ test('keeps dogs, and which walks they came on, in the account', async ({ page, 
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await signIn(page, 'walk-the-dog');
   await logWalk(page, 'With Biscuit');
-  await expect.poll(() => [...server.dogs.values()].map((dog) => dog.name)).toEqual(['Biscuit']);
-  const [id] = server.dogs.keys();
+  await expect.poll(() => dogsIn(server).map((dog) => dog.name)).toEqual(['Biscuit']);
+  const [{ id }] = dogsIn(server);
   await expect.poll(() => [...server.rows.values()].map((row) => row.dog_ids)).toEqual([[id]]);
 
   // Signing out clears the dogs from this device. Signing in brings them back.
@@ -351,4 +357,76 @@ test('says when a dog has not uploaded yet', async ({ page, context }) => {
   await addDog(page, 'Biscuit');
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(page.getByText("1 dog hasn't uploaded yet")).toBeVisible();
+});
+
+test('a new account starts by setting up a dog', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  server.dogs.clear();
+  await page.goto('/');
+  await signIn(page, 'walk-the-dog');
+  await expect(page.getByRole('heading', { name: 'Set up your dog' })).toBeVisible();
+  await expect(page.getByText('More than one dog? You can add others later.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back' })).toBeHidden();
+  await page.getByLabel('Name', { exact: true }).fill('Biscuit');
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText('No walks logged yet')).toBeVisible();
+  await expect.poll(() => dogsIn(server).map((dog) => dog.name)).toEqual(['Biscuit']);
+
+  // It only asks once, and adding a dog later is the normal form.
+  await page.reload();
+  await expect(page.getByText('No walks logged yet')).toBeVisible();
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'Set up your dog' })).toBeHidden();
+  await page.getByRole('button', { name: 'Dogs', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a dog' }).click();
+  await expect(page.getByRole('heading', { name: 'Add a dog' })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Back' })).toBeVisible();
+});
+
+test('someone setting up a dog can sign out', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  server.dogs.clear();
+  await page.goto('/');
+  await signIn(page, 'walk-the-dog');
+  await expect(page.getByRole('heading', { name: 'Set up your dog' })).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.waitForTimeout(300);
+  await signIn(page, 'walk-the-dog');
+  await expect(page.getByRole('heading', { name: 'Set up your dog' })).toBeVisible();
+});
+
+test('does not ask for a dog that is still on its way from the account', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  let answer = () => {};
+  server.reading = new Promise<void>((resolve) => (answer = resolve));
+  await page.goto('/');
+  await signIn(page, 'walk-the-dog');
+  await expect(page.getByText('No walks logged yet')).toBeVisible();
+  await page.waitForTimeout(300);
+  await expect(page.getByRole('heading', { name: 'Set up your dog' })).toBeHidden();
+  answer();
+});
+
+test('shows the first name, and lets people add or change it', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  server.firstName = ''; // an account from before names were added
+  await page.goto('/');
+  await signIn(page, 'walk-the-dog');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Add first name' }).click();
+  await page.getByRole('dialog').getByLabel('First name').fill('Sam');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByRole('heading', { name: 'Sam' })).toBeVisible();
+  await expect(page.getByText(USER.email)).toBeVisible();
+  expect(server.firstName).toBe('Sam');
+
+  await page.reload();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'Sam' })).toBeVisible();
+  server.down = true;
+  await page.getByRole('button', { name: 'Change first name' }).click();
+  await page.getByRole('dialog').getByLabel('First name').fill('Alex');
+  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await expect(page.getByText("Couldn't connect.")).toBeVisible();
 });

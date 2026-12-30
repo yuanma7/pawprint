@@ -24,6 +24,7 @@ let original: { image: HTMLImageElement; crop: Crop } | null = null; // the whol
 let opened = 0; // changes each time the form opens, so that a late photo isn't added to another dog
 let choosing: Promise<void> = Promise.resolve();
 let saving = false;
+let settingUp = false; // the first dog of a new account
 let onAdded: ((dog: Dog) => void) | null = null; // set when a walk is waiting for the dog
 let onChange: () => void = () => {};
 
@@ -112,15 +113,19 @@ function showError(message: string): void {
   errorText.hidden = message === '';
 }
 
-function open(dog: Dog | null, added: ((dog: Dog) => void) | null): void {
+function open(dog: Dog | null, added: ((dog: Dog) => void) | null, isSetUp = false): void {
   hideToast();
   showError('');
   editing = dog;
   onAdded = added;
+  settingUp = isSetUp;
   nameInput.value = dog?.name ?? '';
   breedInput.value = dog?.breed ?? '';
   birthday = dog?.birthday ?? null;
-  byId('dog-title').textContent = dog ? `Edit ${dog.name}` : 'Add a dog';
+  byId('dog-title').textContent = dog ? `Edit ${dog.name}` : settingUp ? 'Set up your dog' : 'Add a dog';
+  byId('dog-back').hidden = settingUp;
+  byId('set-up-sign-out').hidden = !settingUp;
+  byId('set-up-hint').hidden = !settingUp;
   byId('delete-dog').hidden = dog === null;
   // A walk being logged may have unsaved photos of its own, so only a dog's own form clears them.
   if (!added) discardDrafts();
@@ -136,6 +141,11 @@ function open(dog: Dog | null, added: ((dog: Dog) => void) | null): void {
 /** Opens the form for a new dog. With a listener, it returns to the walk being logged. */
 export function openNewDog(added: ((dog: Dog) => void) | null = null): void {
   open(null, added);
+}
+
+/** The first thing a new account sees. */
+export function openSetUpDog(): void {
+  open(null, null, true);
 }
 
 byId('new-dog').addEventListener('click', () => openNewDog());
@@ -199,7 +209,7 @@ form.addEventListener('submit', async (event) => {
   onAdded?.(dog);
   goBack();
   onChange();
-  if (!onAdded) showToast(`${name} ${editing ? 'updated' : 'added'}`, null, 'dogs-status');
+  if (!onAdded && !settingUp) showToast(`${name} ${editing ? 'updated' : 'added'}`, null, 'dogs-status');
 });
 
 byId('delete-dog').addEventListener('click', () => {

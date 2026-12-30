@@ -73,6 +73,17 @@
           <h2 id="auth-title" tabindex="-1"></h2>
           <p id="auth-text"></p>
           <p id="adopt-note" hidden>Walks and dogs already on this device will be added to your account.</p>
+          <div id="first-name-field" class="field">
+            <label class="label" for="first-name">First name</label>
+            <input
+              id="first-name"
+              class="text-input"
+              type="text"
+              maxlength="40"
+              autocomplete="given-name"
+              placeholder=": )"
+            />
+          </div>
           <div id="email-field" class="field">
             <label class="label" for="email">Email</label>
             <input
@@ -109,17 +120,17 @@
         </header>
         <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
         <main class="panel">
-          <section id="week" class="week" aria-label="This week">
+          <section id="week" class="week" aria-label="Last 7 days">
             <div id="week-days" class="week-days">
               <div>
-                <h2>This week</h2>
+                <h2>Last 7 days</h2>
                 <p id="week-total" class="week-total"></p>
                 <p id="week-count" class="week-count"></p>
               </div>
               <div id="week-chart" class="week-chart" role="img"></div>
             </div>
             <div id="week-dogs" hidden>
-              <h2>This week</h2>
+              <h2>Last 7 days</h2>
               <ul id="week-dog-list" class="week-dog-list"></ul>
             </div>
           </section>
@@ -198,6 +209,7 @@
             <div>
               <h2 id="account-title"></h2>
               <p id="account-email"></p>
+              <button type="button" id="change-name" class="text-button" aria-haspopup="dialog"></button>
             </div>
           </div>
           <p id="account-waiting" class="account-waiting" hidden></p>
@@ -317,6 +329,7 @@
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7l-7 7 7 7" /></svg>
           </button>
           <h1 id="dog-title" tabindex="-1">Add a dog</h1>
+          <button type="button" id="set-up-sign-out" class="delete" hidden>Sign out</button>
           <button type="button" id="delete-dog" class="delete" aria-haspopup="dialog" hidden>
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
@@ -341,6 +354,7 @@
               <button type="button" id="remove-photo" class="text-button" hidden>Remove photo</button>
             </div>
           </div>
+          <p id="set-up-hint" class="set-up-hint" hidden>More than one dog? You can add others later.</p>
           <div class="field">
             <label class="label" for="dog-name">Name</label>
             <input
@@ -408,10 +422,7 @@
               <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
             </button>
           </div>
-          <div class="weekdays" aria-hidden="true">
-            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span
-            ><span>Sat</span>
-          </div>
+          <div id="weekdays" class="weekdays" aria-hidden="true"></div>
           <div id="month-days" class="month-days"></div>
         </div>
         <div id="calendar-pick" hidden>
@@ -483,6 +494,19 @@
     <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo">
       <img id="viewer-image" alt="" />
       <button type="button" id="close-viewer" class="secondary">Close</button>
+    </dialog>
+
+    <dialog id="name-sheet" class="sheet" aria-labelledby="name-title">
+      <form id="name-form" class="sheet-body" novalidate>
+        <h2 id="name-title">Your first name</h2>
+        <div class="field sheet-field">
+          <label class="label" for="new-name">First name</label>
+          <input id="new-name" class="text-input" type="text" maxlength="40" autocomplete="given-name" />
+        </div>
+        <p id="name-error" class="error sheet-error" role="alert" hidden></p>
+        <button type="submit" id="save-name" class="submit">Save</button>
+        <button type="button" id="cancel-name" class="secondary">Cancel</button>
+      </form>
     </dialog>
 
     <dialog id="delete-sheet" class="sheet" aria-labelledby="delete-title">

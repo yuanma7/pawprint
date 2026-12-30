@@ -1,9 +1,12 @@
 import './style.css';
 import { renderAccount, startAccount } from './account';
-import { renderDogs, startDogScreens } from './dog-screens';
+import { openSetUpDog, renderDogs, startDogScreens } from './dog-screens';
+import { allDogs } from './dogs';
 import { startLogScreen } from './log-screen';
-import { onSync, sync } from './sync';
+import { currentScreen } from './screens';
+import { onFirstSync, onSync, sync } from './sync';
 import { hideToast } from './toast';
+import { loadWalks } from './walks';
 import { renderWalks } from './walks-screen';
 
 function render(): void {
@@ -20,6 +23,10 @@ function save(): void {
 startLogScreen(save);
 startDogScreens(save);
 onSync(render);
+onFirstSync(() => {
+  const isNew = allDogs().length === 0 && loadWalks().length === 0;
+  if (isNew && currentScreen() === 'walks') openSetUpDog();
+});
 startAccount(() => {
   hideToast();
   render();

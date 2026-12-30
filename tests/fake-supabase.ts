@@ -20,15 +20,19 @@ type Row = {
 };
 type DogRow = { id: string; name: string; gone: boolean; photo_id: string | null };
 
+// Deleted long ago. An account that has had a dog isn't new, so the app doesn't ask to set one up.
+const OLD_DOG = { id: '99999999-9999-4999-8999-999999999999', name: 'Rex', breed: '', birthday: null, photo_id: null, gone: true, created_at: '2020-01-01T00:00:00Z' };
+
 /** Stands in for Supabase, with its rows in memory. */
 export async function fakeSupabase(context: BrowserContext) {
   const server = {
     rows: new Map<string, Row>(),
-    dogs: new Map<string, DogRow>(),
+    dogs: new Map<string, DogRow>([[OLD_DOG.id, OLD_DOG]]), // empty it to be a new account
     photos: new Map<string, Buffer>(), // by path
     photosDown: false,
     loseNextPhotoAnswer: false, // the photo arrives, but the app doesn't hear about it
     password: 'walk-the-dog', // for USER's account
+    firstName: 'Sam', // of USER
     emails: [] as string[], // what kind was sent, and to whom
     emailStatus: 200,
     down: false,
@@ -42,23 +46,29 @@ export async function fakeSupabase(context: BrowserContext) {
 
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: HEADERS });
     if (server.down) return route.abort('internetdisconnected');
+    const user = () => ({ ...USER, user_metadata: server.firstName ? { first_name: server.firstName } : {} });
     const fail = (status: number, code: string) => reply({ code, error_code: code, message: code }, status);
     if (url.pathname === '/auth/v1/token') {
       const { email, password } = request.postDataJSON();
       const matches = email === USER.email && password === server.password;
-      return matches ? reply(newSession()) : fail(400, 'invalid_credentials');
+      return matches ? reply({ ...newSession(), user: user() }) : fail(400, 'invalid_credentials');
     }
     if (['/auth/v1/signup', '/auth/v1/recover', '/auth/v1/resend'].includes(url.pathname)) {
       if (server.emailStatus !== 200) return fail(server.emailStatus, 'over_email_send_rate_limit');
-      const { email } = request.postDataJSON();
+      const { email, data } = request.postDataJSON();
+      if (data) server.firstName = data.first_name;
       // Supabase answers like this when the email already has an account.
       if (url.pathname.endsWith('signup') && email === USER.email) return reply({ ...USER, identities: [] });
       server.emails.push(`${url.pathname.split('/').at(-1)} ${email}`);
       return reply(url.pathname.endsWith('signup') ? { id: 'new', email, identities: [{}] } : {});
     }
     if (url.pathname === '/auth/v1/user') {
-      if (request.method() === 'PUT') server.password = request.postDataJSON().password;
-      return reply(USER);
+      if (request.method() === 'PUT') {
+        const { password, data } = request.postDataJSON();
+        if (password) server.password = password;
+        if (data) server.firstName = data.first_name;
+      }
+      return reply(user());
     }
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: HEADERS });
     if (url.pathname.startsWith('/storage/v1/object/photos')) {
@@ -139,6 +149,10 @@ export async function openLink(page: Page, type = 'signup') {
   await page.goto(`/#${new URLSearchParams([...details, ['type', type]])}`);
   if (type === 'signup') await expect(page.getByRole('button', { name: 'Log walk' })).toBeVisible();
 }
+
+/** Every dog in the account, without the one deleted long ago. */
+export const dogsIn = (server: { dogs: Map<string, DogRow> }) =>
+  [...server.dogs.values()].filter((dog) => dog.id !== OLD_DOG.id);
 
 export async function signIn(page: Page, password: string) {
   await page.getByLabel('Email').fill(USER.email);

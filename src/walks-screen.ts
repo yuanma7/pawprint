@@ -1,5 +1,5 @@
 import { avatar } from './avatar';
-import { dateLabel, daysAgo, daysSinceMonday, durationLabel, timeLabel } from './dates';
+import { dateLabel, dayLetter, daysAgo, durationLabel, timeLabel } from './dates';
 import { byId } from './dom';
 import { allDogs, dogNames, loadDogs, type Dog } from './dogs';
 import { openWalk, openNewWalk } from './log-screen';
@@ -7,7 +7,7 @@ import { showPhoto } from './photos';
 import { isWaiting } from './sync';
 import { loadWalks, type Walk } from './walks';
 
-const DAY_LETTERS = ['M', 'T', 'W', 'T', 'F', 'S', 'S'];
+const DAYS = 7;
 const BAR_MAX = 60; // px, for the day with the most minutes
 const BAR_MIN = 12;
 
@@ -69,42 +69,40 @@ function dogWeek(dog: Dog, minutes: number, most: number): HTMLLIElement {
 }
 
 function renderWeek(walks: Walk[]): void {
-  const today = daysSinceMonday();
-  const thisWeek = walks.filter((walk) => walk.date >= daysAgo(today));
-  const perDay = DAY_LETTERS.map((_, day) => {
-    if (day > today) return 0;
-    const date = daysAgo(today - day);
-    return thisWeek.filter((walk) => walk.date === date).reduce((sum, walk) => sum + walk.minutes, 0);
-  });
+  const days = Array.from({ length: DAYS }, (_, i) => daysAgo(DAYS - 1 - i));
+  const recent = walks.filter((walk) => walk.date >= days[0]);
+  const perDay = days.map((date) =>
+    recent.filter((walk) => walk.date === date).reduce((sum, walk) => sum + walk.minutes, 0),
+  );
   const total = perDay.reduce((sum, minutes) => sum + minutes, 0);
   const most = Math.max(60, ...perDay);
 
   byId('week-total').textContent = durationLabel(total);
   byId('week').hidden = walks.length === 0;
   byId('week-count').textContent =
-    thisWeek.length === 0 ? 'No walks yet' : thisWeek.length === 1 ? '1 walk' : `${thisWeek.length} walks`;
+    recent.length === 0 ? 'No walks yet' : recent.length === 1 ? '1 walk' : `${recent.length} walks`;
 
   // With several dogs, show how long each one walked instead of each day.
   const dogs = loadDogs();
   byId('week-days').hidden = dogs.length > 1;
   byId('week-dogs').hidden = dogs.length < 2;
   const perDog = dogs.map((dog) =>
-    thisWeek.filter((walk) => walk.dogs?.includes(dog.id)).reduce((sum, walk) => sum + walk.minutes, 0),
+    recent.filter((walk) => walk.dogs?.includes(dog.id)).reduce((sum, walk) => sum + walk.minutes, 0),
   );
   byId('week-dog-list').replaceChildren(
     ...dogs.map((dog, i) => dogWeek(dog, perDog[i], Math.max(60, ...perDog))),
   );
 
   const chart = byId('week-chart');
-  chart.setAttribute('aria-label', `Minutes walked each day, Monday to Sunday: ${perDay.join(', ')}`);
+  chart.setAttribute('aria-label', `Minutes walked each day for the last 7 days, ending today: ${perDay.join(', ')}`);
   chart.replaceChildren(
     ...perDay.map((minutes, day) => {
       const column = document.createElement('div');
-      column.classList.toggle('is-today', day === today);
+      column.classList.toggle('is-today', day === DAYS - 1);
       const bar = document.createElement('div');
       bar.className = minutes ? 'bar' : 'bar is-empty';
       if (minutes) bar.style.height = `${Math.round(BAR_MIN + (minutes / most) * (BAR_MAX - BAR_MIN))}px`;
-      column.append(bar, line('bar-day', DAY_LETTERS[day]));
+      column.append(bar, line('bar-day', dayLetter(days[day])));
       return column;
     }),
   );

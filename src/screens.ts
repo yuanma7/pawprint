@@ -26,6 +26,10 @@ function show(screen: Screen): void {
   if (previous !== screen) listeners.forEach((listener) => listener(screen, previous));
 }
 
+export function currentScreen(): Screen {
+  return current;
+}
+
 /**
  * Moves to a screen. Walks is always at the bottom of the browser's history, so the phone's
  * back button returns to it from anywhere, instead of leaving the app. A form goes on top of

@@ -18,7 +18,7 @@ test('adds a dog with a birthday, and changes it', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText('Enter your dog’s name.')).toBeVisible();
 
-  await page.getByLabel('Name').fill('Biscuit');
+  await page.getByLabel('Name', { exact: true }).fill('Biscuit');
   await page.getByLabel('Breed').fill('Beagle');
   await page.getByRole('button', { name: 'Choose a birthday' }).click();
   await page.getByRole('button', { name: '2022', exact: true }).click();
@@ -34,7 +34,7 @@ test('adds a dog with a birthday, and changes it', async ({ page }) => {
   await expect(card).toContainText('Beagle, 4 years old');
 
   await card.click();
-  await page.getByLabel('Name').fill('Biscuit Bear');
+  await page.getByLabel('Name', { exact: true }).fill('Biscuit Bear');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('button', { name: 'Edit Biscuit Bear' })).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveCount(1);
@@ -59,7 +59,7 @@ test('records which dogs came on a walk', async ({ page }) => {
   await pick(page, 'Juno').click();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('#walks')).not.toContainText('Juno');
-  const week = page.getByRole('region', { name: 'This week' });
+  const week = page.getByRole('region', { name: 'Last 7 days' });
   await expect(week.getByRole('listitem')).toHaveText([/Biscuit\s*30 min/, /Juno\s*0 min/]);
 });
 
@@ -78,7 +78,7 @@ test('adds a first dog from the walk, without losing what was typed', async ({ p
   await expect(page.getByRole('heading', { name: 'Log walk' })).toBeVisible();
 
   await page.getByRole('button', { name: 'Add a dog' }).click();
-  await page.getByLabel('Name').fill('Biscuit');
+  await page.getByLabel('Name', { exact: true }).fill('Biscuit');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(pick(page, 'Biscuit')).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByLabel('Note (optional)')).toHaveValue('River path');

@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { continueAsGuest, fakeSupabase, openLink, USER } from './fake-supabase';
+import { continueAsGuest, dogsIn, fakeSupabase, openLink, USER } from './fake-supabase';
 
 /** A large photo, as a phone would take it: with its location hidden inside. */
 async function photo(page: Page, name = 'walk.jpg', color = 'green') {
@@ -126,7 +126,7 @@ test("a guest's photos move into their account, and sign-out clears them", async
   await continueAsGuest(page);
   await page.getByRole('button', { name: 'Dogs', exact: true }).click();
   await page.getByRole('button', { name: 'Add a dog' }).click();
-  await page.getByLabel('Name').fill('Biscuit');
+  await page.getByLabel('Name', { exact: true }).fill('Biscuit');
   await page.getByLabel('Add photo', { exact: true }).setInputFiles(await photo(page));
   await cropDone(page);
   await expect(page.getByText('Change photo')).toBeVisible();
@@ -136,7 +136,7 @@ test("a guest's photos move into their account, and sign-out clears them", async
   await page.goto('about:blank');
   await openLink(page);
   await expect.poll(() => server.photos.size).toBe(1);
-  expect([...server.dogs.values()].map((dog) => `${USER.id}/${dog.photo_id}.jpg`)).toEqual([...server.photos.keys()]);
+  expect(dogsIn(server).map((dog) => `${USER.id}/${dog.photo_id}.jpg`)).toEqual([...server.photos.keys()]);
   await expect(page.getByText('Saved on this device.')).toBeHidden();
 
   await page.getByRole('button', { name: 'Account', exact: true }).click();
@@ -165,7 +165,7 @@ test('changing a dog photo removes the old one', async ({ page, context }) => {
   await openLink(page);
   await page.getByRole('button', { name: 'Dogs', exact: true }).click();
   await page.getByRole('button', { name: 'Add a dog' }).click();
-  await page.getByLabel('Name').fill('Biscuit');
+  await page.getByLabel('Name', { exact: true }).fill('Biscuit');
   await page.getByLabel('Add photo', { exact: true }).setInputFiles(await photo(page));
   await cropDone(page);
   await expect(page.getByText('Change photo')).toBeVisible();
@@ -258,7 +258,7 @@ const look = (page: Page, jpeg: Buffer) =>
 async function openCrop(page: Page) {
   await page.getByRole('button', { name: 'Dogs', exact: true }).click();
   await page.getByRole('button', { name: 'Add a dog' }).click();
-  await page.getByLabel('Name').fill('Biscuit');
+  await page.getByLabel('Name', { exact: true }).fill('Biscuit');
   await page.getByLabel('Add photo', { exact: true }).setInputFiles(await bands(page));
   await expect(cropSheet(page)).toBeVisible();
 }
@@ -353,5 +353,5 @@ test('a dog photo can be removed, but only once it is saved', async ({ page, con
   await save(page);
   await expect(page.locator('#dogs .avatar img')).toHaveCount(0);
   await expect.poll(() => server.photos.size).toBe(0);
-  await expect.poll(() => [...server.dogs.values()][0].photo_id).toBeNull();
+  await expect.poll(() => dogsIn(server)[0].photo_id).toBeNull();
 });
