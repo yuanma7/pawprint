@@ -387,6 +387,18 @@ test("compares the dogs' walks on a narrow phone", async ({ page }) => {
     localStorage.setItem('pawprint.walks', JSON.stringify([walk('a', 130), walk('b', 65)]));
   });
   await page.reload();
+  // Letters are wider on some devices, such as GitHub's computers, and must not squeeze the bars.
+  await page.addStyleTag({ content: '.dog-week-name, .dog-week-total { letter-spacing: 2px }' });
   const widths = await page.locator('.dog-track span').evaluateAll((bars) => bars.map((bar) => bar.clientWidth));
   expect(widths[0]).toBeGreaterThan(widths[1] * 1.5);
+});
+
+test('stays in the app when Back is tapped twice', async ({ page }) => {
+  await openLog(page);
+  await page.getByRole('button', { name: 'Back' }).evaluate((button: HTMLElement) => {
+    button.click();
+    button.click();
+  });
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
 });

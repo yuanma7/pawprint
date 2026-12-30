@@ -1331,9 +1331,19 @@ h2 {
 }
 
 @media (max-width: 359px) {
-  /* Leaves room for the bars. */
-  .avatar-week {
-    display: none;
+  /* Each bar gets its own line, so that long names and times can't squeeze it. */
+  .week-dog-list li {
+    flex-wrap: wrap;
+    row-gap: 8px;
+  }
+
+  .dog-week-name {
+    flex: 1;
+  }
+
+  .dog-track {
+    flex: 1 0 100%;
+    order: 1;
   }
 
   .time-agos button {
