@@ -262,6 +262,13 @@ h2 {
 }
 
 /* Past walks */
+.week-total {
+  margin-top: 4px;
+  color: var(--saddle);
+  font-size: 17px;
+  line-height: 1.4;
+}
+
 .waiting {
   margin-top: 8px;
   padding: 12px 20px;

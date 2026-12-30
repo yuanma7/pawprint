@@ -1,7 +1,7 @@
 import './style.css';
 import { startAccount } from './account';
 import { openCalendar } from './calendar';
-import { dateLabel, daysAgo, shortDate } from './dates';
+import { dateLabel, daysAgo, shortDate, startOfWeek } from './dates';
 import { byId, closeOnBackdrop } from './dom';
 import { isWaiting, onSync, sync } from './sync';
 import { addWalk, loadWalks, removeWalk, type Walk } from './walks';
@@ -82,6 +82,17 @@ function openWalk(walk: Walk): void {
   walkSheet.showModal();
 }
 
+function renderWeekTotal(walks: Walk[]): void {
+  const sunday = startOfWeek();
+  const thisWeek = walks.filter((walk) => walk.date >= sunday);
+  const minutes = thisWeek.reduce((sum, walk) => sum + walk.minutes, 0);
+  const count = thisWeek.length === 1 ? '1 walk' : `${thisWeek.length} walks`;
+
+  const total = byId('week-total');
+  total.textContent = `This week: ${count}, ${minutes} min`;
+  total.hidden = thisWeek.length === 0;
+}
+
 function renderWalks(): void {
   const walks = loadWalks();
   const list = byId('walks');
@@ -89,6 +100,7 @@ function renderWalks(): void {
   list.hidden = walks.length === 0;
   byId('empty').hidden = walks.length > 0;
   byId('waiting').hidden = !isWaiting();
+  renderWeekTotal(walks);
 }
 
 function pickDate(date: string): void {
