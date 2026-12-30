@@ -100,3 +100,60 @@ export function visitsLabel(visits: Walk[]): string {
   if (visits.length === 1) return `1 walk, ${lastOn(visits[0].date)}`;
   return `${visits.length} walks, last ${lastOn(visits[0].date)}`;
 }
+
+export interface Filter {
+  topic: Topic;
+  text: string;
+  /** Only when it was answered, so "Not sure yet" never fits. */
+  fits: (details: Details) => boolean;
+}
+
+const filter = (topic: Topic, text: string, ...wanted: string[]): Filter => ({
+  topic,
+  text,
+  fits: ({ kind, answers }) =>
+    kind !== null && QUESTIONS[kind].some((asked) => asked.topic === topic) && wanted.includes(answers[topic] ?? ''),
+});
+
+export const FILTERS: { title: string; choices: Filter[] }[] = [
+  {
+    title: 'Running and playing',
+    choices: [
+      filter('offLeash', 'Off-leash', 'yes', 'sometimes'),
+      filter('fenced', 'Fenced', 'yes'),
+      filter('swimming', 'Swimming', 'yes'),
+    ],
+  },
+  {
+    title: 'Comfort',
+    choices: [
+      filter('water', 'Drinking water', 'yes'),
+      filter('shade', 'Shade', 'lots', 'some'),
+      filter('lights', 'Lights at night', 'yes'),
+    ],
+  },
+  { title: 'Venues', choices: [filter('dogs', 'Dogs allowed inside', 'inside')] },
+];
+
+/** The main things about a place in one line, starting with what is being filtered for. */
+export function summary(details: Details | null, filters: Filter[]): string {
+  if (!details?.kind) return 'Not sure yet';
+  const known = QUESTIONS[details.kind]
+    .map((asked) => ({ topic: asked.topic, answer: details.answers[asked.topic], text: reads(details, asked) }))
+    .filter(({ text }) => text !== '');
+  const isWanted = (topic: Topic) => filters.some((chosen) => chosen.topic === topic);
+  // What a place has is more useful than what it lacks, except for the leash and where dogs may go.
+  const isLead = (topic: Topic) => topic === 'offLeash' || topic === 'dogs';
+  const isLacking = ({ topic, answer }: (typeof known)[0]) => !isLead(topic) && (answer === 'no' || answer === 'none');
+  const best = known.filter((fact) => !isLacking(fact));
+  const facts = (best.length > 0 ? best : known).sort((a, b) => Number(isWanted(b.topic)) - Number(isWanted(a.topic)));
+  if (facts.length === 0) return 'Not sure yet';
+
+  // "Sometimes" is long, so it only shares the line with what is being filtered for.
+  const sometimes = facts.find(({ topic, answer }) => topic === 'offLeash' && answer === 'sometimes');
+  if (sometimes) {
+    const others = facts.filter((fact) => fact !== sometimes && isWanted(fact.topic));
+    return inOneLine([sometimes, ...others].map(({ text }) => text));
+  }
+  return inOneLine(facts.slice(0, Math.max(2, filters.length)).map(({ text }) => text));
+}
