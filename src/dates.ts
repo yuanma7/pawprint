@@ -17,6 +17,11 @@ export function daysAgo(days: number): string {
   return toKey(date);
 }
 
+/** The most recent Sunday, which is today on a Sunday. */
+export function startOfWeek(): string {
+  return daysAgo(new Date().getDay());
+}
+
 /** "Dec 24" */
 export function shortDate(key: string): string {
   return fromKey(key).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

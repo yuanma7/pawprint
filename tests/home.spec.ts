@@ -93,3 +93,19 @@ test('Enter in the note adds a line instead of saving', async ({ page }) => {
   expect(await page.locator('.walk-note').innerText()).toBe('River path\nMet a beagle');
   await expect(note).toHaveValue('');
 });
+
+test('adds up the walks since Sunday', async ({ page }) => {
+  // The tests pretend that today is Wednesday, June 17, so this week began on Sunday, June 14.
+  await page.evaluate(() => {
+    const walks = [
+      { id: 'a', createdAt: 1, date: '2026-06-13', minutes: 60, note: 'Saturday, last week' },
+      { id: 'b', createdAt: 2, date: '2026-06-14', minutes: 45, note: 'Sunday, this week' },
+    ];
+    localStorage.setItem('pawprint.walks', JSON.stringify(walks));
+  });
+  await page.reload();
+  await expect(page.getByText('This week: 1 walk, 45 min')).toBeVisible();
+
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await expect(page.getByText('This week: 2 walks, 75 min')).toBeVisible();
+});
