@@ -76,54 +76,73 @@ export function waitingPhotos(account: string | null): number {
 
 // ---------- Choosing ----------
 
-/**
- * Makes a smaller copy of a chosen picture. Drawing it again also leaves out everything hidden
- * in the file, such as where it was taken. Throws if the browser can't open it.
- */
-async function shrink(file: File, longest: number, square: boolean): Promise<Blob> {
-  const address = URL.createObjectURL(file);
-  try {
-    const image = new Image();
-    image.src = address;
-    await image.decode();
-    const { naturalWidth: width, naturalHeight: height } = image;
-    const usedWidth = square ? Math.min(width, height) : width;
-    const usedHeight = square ? usedWidth : height;
-    const scale = Math.min(1, longest / Math.max(usedWidth, usedHeight));
-
-    const canvas = document.createElement('canvas');
-    canvas.width = Math.max(1, Math.round(usedWidth * scale));
-    canvas.height = Math.max(1, Math.round(usedHeight * scale));
-    const context = canvas.getContext('2d');
-    if (!context) throw new Error('No canvas');
-    context.fillStyle = '#fff'; // behind see-through pictures
-    context.fillRect(0, 0, canvas.width, canvas.height);
-    context.drawImage(
-      image,
-      (width - usedWidth) / 2,
-      (height - usedHeight) / 2,
-      usedWidth,
-      usedHeight,
-      0,
-      0,
-      canvas.width,
-      canvas.height,
-    );
-    return await new Promise((resolve, reject) =>
-      canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Empty picture'))), 'image/jpeg', QUALITY),
-    );
-  } finally {
-    URL.revokeObjectURL(address);
-  }
+/** Part of a picture: a square, in the picture's own pixels. */
+export interface Crop {
+  x: number;
+  y: number;
+  size: number;
 }
 
-/** Prepares a chosen picture and returns its id. It is only kept once the form is saved. */
-export async function draftPhoto(file: File, use: 'walk' | 'dog'): Promise<string> {
-  const blob = use === 'dog' ? await shrink(file, 512, true) : await shrink(file, 1280, false);
+/** Opens a chosen file. Throws if the browser can't. Close it afterwards to free its memory. */
+export async function openPicture(file: File): Promise<HTMLImageElement> {
+  const image = new Image();
+  image.src = URL.createObjectURL(file);
+  try {
+    await image.decode();
+  } catch (error) {
+    closePicture(image);
+    throw error;
+  }
+  return image;
+}
+
+export function closePicture(image: HTMLImageElement): void {
+  URL.revokeObjectURL(image.src);
+}
+
+/**
+ * Makes a smaller copy of a picture, or of part of it. Drawing it again also leaves out
+ * everything hidden in the file, such as where it was taken.
+ */
+async function shrink(image: HTMLImageElement, longest: number, crop?: Crop): Promise<Blob> {
+  const { x, y } = crop ?? { x: 0, y: 0 };
+  const width = crop?.size ?? image.naturalWidth;
+  const height = crop?.size ?? image.naturalHeight;
+  const scale = Math.min(1, longest / Math.max(width, height));
+
+  const canvas = document.createElement('canvas');
+  canvas.width = Math.max(1, Math.round(width * scale));
+  canvas.height = Math.max(1, Math.round(height * scale));
+  const context = canvas.getContext('2d');
+  if (!context) throw new Error('No canvas');
+  context.fillStyle = '#fff'; // behind see-through pictures
+  context.fillRect(0, 0, canvas.width, canvas.height);
+  context.drawImage(image, x, y, width, height, 0, 0, canvas.width, canvas.height);
+  return new Promise((resolve, reject) =>
+    canvas.toBlob((blob) => (blob ? resolve(blob) : reject(new Error('Empty picture'))), 'image/jpeg', QUALITY),
+  );
+}
+
+function addDraft(blob: Blob): string {
   const id = newId();
   drafts.set(id, blob);
   ready.set(id, URL.createObjectURL(blob));
   return id;
+}
+
+/** Prepares a photo of a walk and returns its id. It is only kept once the form is saved. */
+export async function draftPhoto(file: File): Promise<string> {
+  const image = await openPicture(file);
+  try {
+    return addDraft(await shrink(image, 1280));
+  } finally {
+    closePicture(image);
+  }
+}
+
+/** The same for the chosen part of a dog's photo. */
+export async function draftDogPhoto(image: HTMLImageElement, crop: Crop): Promise<string> {
+  return addDraft(await shrink(image, 512, crop));
 }
 
 function forget(id: string): void {

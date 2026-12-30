@@ -88,7 +88,6 @@ function renderWeek(walks: Walk[]): void {
   const dogs = loadDogs();
   byId('week-days').hidden = dogs.length > 1;
   byId('week-dogs').hidden = dogs.length < 2;
-  byId('week-dogs-count').textContent = byId('week-count').textContent;
   const perDog = dogs.map((dog) =>
     thisWeek.filter((walk) => walk.dogs?.includes(dog.id)).reduce((sum, walk) => sum + walk.minutes, 0),
   );
