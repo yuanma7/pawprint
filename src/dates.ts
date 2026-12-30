@@ -55,6 +55,23 @@ export function timeLabel(time: string): string {
   });
 }
 
+/** "April 12, 2022" */
+export function longDate(key: string): string {
+  return fromKey(key).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+}
+
+/** "4 years old", or in months before the first birthday. */
+export function ageLabel(birthday: string): string {
+  const born = fromKey(birthday);
+  const now = new Date();
+  let months = (now.getFullYear() - born.getFullYear()) * 12 + now.getMonth() - born.getMonth();
+  if (now.getDate() < born.getDate()) months -= 1;
+  const years = Math.floor(months / 12);
+  if (years > 0) return years === 1 ? '1 year old' : `${years} years old`;
+  if (months < 1) return 'Less than a month old';
+  return months === 1 ? '1 month old' : `${months} months old`;
+}
+
 /** "Dec 24" */
 export function shortDate(key: string): string {
   return fromKey(key).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

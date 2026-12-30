@@ -1,8 +1,13 @@
+import { avatar } from './avatar';
 import { openCalendar } from './calendar';
-import { dateLabel, daysAgo, minutesAgo, shortDate, timeNow } from './dates';
-import { byId, closeOnBackdrop } from './dom';
+import { confirmDelete } from './confirm-delete';
+import { dateLabel, daysAgo, minutesAgo, shortDate, timeLabel, timeNow } from './dates';
+import { openNewDog } from './dog-screens';
+import { byId } from './dom';
+import { allDogs, loadDogs, type Dog } from './dogs';
 import { currentPlace, setPlace, startPlaceField } from './place-field';
-import { goTo, onLeaveScreen } from './screens';
+import { goBack, goTo, onScreen } from './screens';
+import { openTimeSheet } from './time-sheet';
 import { hideToast, showToast } from './toast';
 import { addWalk, loadWalks, removeWalk, updateWalk, type Walk } from './walks';
 
@@ -13,15 +18,16 @@ const form = byId<HTMLFormElement>('screen-log');
 const todayButton = byId<HTMLButtonElement>('today');
 const yesterdayButton = byId<HTMLButtonElement>('yesterday');
 const otherDayButton = byId<HTMLButtonElement>('other-day');
-const timeInput = byId<HTMLInputElement>('start-time');
+const timeButton = byId<HTMLButtonElement>('start-time');
 const minutesInput = byId<HTMLInputElement>('minutes');
 const noteInput = byId<HTMLTextAreaElement>('note');
 const errorText = byId('error');
-const deleteSheet = byId<HTMLDialogElement>('delete-sheet');
 const map = byId('place-map');
 
 let editing: Walk | null = null; // null while logging a new walk
 let date = daysAgo(0);
+let time: string | null = null; // walks logged before start times were added have none
+let picked = new Set<string>(); // ids of the dogs that came
 let removeMap: () => void = () => {};
 let mapRequest = 0;
 let onChange: () => void = () => {};
@@ -39,6 +45,39 @@ function renderDate(): void {
     'aria-label',
     isOther ? `${shortDate(date)}, change walk date` : 'Other day, choose a date',
   );
+}
+
+function renderTime(): void {
+  byId('start-time-text').textContent = time ? timeLabel(time) : 'Choose a time';
+  timeButton.setAttribute('aria-label', time ? `Start time ${timeLabel(time)}, change` : 'Start time, choose a time');
+}
+
+/** Dogs to choose from. A deleted dog is only offered on a walk it was already on. */
+function dogsToPick(): Dog[] {
+  return allDogs().filter((dog) => !dog.gone || editing?.dogs?.includes(dog.id));
+}
+
+function dogButton(dog: Dog): HTMLButtonElement {
+  const button = document.createElement('button');
+  button.type = 'button';
+  const name = document.createElement('span');
+  name.className = 'pick-name';
+  name.textContent = dog.name;
+  button.append(avatar('avatar-pick'), name);
+  button.setAttribute('aria-pressed', String(picked.has(dog.id)));
+  button.addEventListener('click', () => {
+    if (!picked.delete(dog.id)) picked.add(dog.id);
+    button.setAttribute('aria-pressed', String(picked.has(dog.id)));
+    clearError();
+  });
+  return button;
+}
+
+function renderDogPicks(): void {
+  const dogs = dogsToPick();
+  byId('dog-picks').replaceChildren(...dogs.map(dogButton));
+  byId('dog-picks').hidden = dogs.length === 0;
+  byId('add-first-dog').hidden = dogs.length > 0;
 }
 
 function showError(message: string): void {
@@ -101,12 +140,16 @@ function open(walk: Walk | null): void {
   // A walk is usually logged just after it ends, so guess that it began half an hour ago.
   const start = minutesAgo(DEFAULT_MINUTES);
   date = walk?.date ?? start.date;
-  timeInput.value = walk ? (walk.time ?? '') : start.time;
+  time = walk ? (walk.time ?? null) : start.time;
+  const dogs = loadDogs();
+  picked = new Set(walk ? walk.dogs : dogs.length === 1 ? [dogs[0].id] : []);
   minutesInput.value = String(walk?.minutes ?? DEFAULT_MINUTES);
   noteInput.value = walk?.note ?? '';
   byId('log-title').textContent = walk ? 'Edit walk' : 'Log walk';
   byId('delete-walk').hidden = walk === null;
   renderDate();
+  renderTime();
+  renderDogPicks();
   goTo('log');
   byId('log-panel').scrollTop = 0;
   fitNote(); // needs the screen to be visible
@@ -123,16 +166,34 @@ export function openWalk(walk: Walk): void {
 
 todayButton.addEventListener('click', () => pickDate(daysAgo(0)));
 yesterdayButton.addEventListener('click', () => pickDate(daysAgo(1)));
-otherDayButton.addEventListener('click', () => openCalendar(date, pickDate));
+otherDayButton.addEventListener('click', () => openCalendar(date, pickDate, 'Choose a walk date'));
+timeButton.addEventListener('click', () =>
+  openTimeSheet({ date, time }, Number(minutesInput.value), (start) => {
+    time = start.time;
+    pickDate(start.date);
+    renderTime();
+  }),
+);
+byId('add-first-dog').addEventListener('click', () => openNewDog((dog) => picked.add(dog.id)));
 byId('less').addEventListener('click', () => changeMinutes(-5));
 byId('more').addEventListener('click', () => changeMinutes(5));
 minutesInput.addEventListener('input', clearError);
-timeInput.addEventListener('input', clearError);
 noteInput.addEventListener('input', fitNote);
-byId('back').addEventListener('click', () => goTo('walks'));
+byId('back').addEventListener('click', goBack);
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
+
+  const dogs = dogsToPick()
+    .map((dog) => dog.id)
+    .filter((id) => picked.has(id));
+  // Older walks have no dogs, and can still be edited without choosing any.
+  const needsDog = dogsToPick().length > 0 && (editing === null || (editing.dogs ?? []).length > 0);
+  if (needsDog && dogs.length === 0) {
+    showError('Choose at least one dog.');
+    byId('dog-picks').querySelector('button')?.focus();
+    return;
+  }
 
   const minutes = Number(minutesInput.value);
   if (!Number.isInteger(minutes) || minutes < 1 || minutes > MAX_MINUTES) {
@@ -140,14 +201,13 @@ form.addEventListener('submit', (event) => {
     minutesInput.focus();
     return;
   }
-  const time = timeInput.value || null;
   if (date === daysAgo(0) && time !== null && time > timeNow()) {
     showError('Choose a start time that has passed.');
-    timeInput.focus();
+    timeButton.focus();
     return;
   }
 
-  const details = { date, time, minutes, note: noteInput.value.trim(), place: currentPlace() };
+  const details = { date, time, minutes, note: noteInput.value.trim(), place: currentPlace(), dogs };
   const isNew = editing === null;
   let id: string;
   try {
@@ -172,21 +232,15 @@ form.addEventListener('submit', (event) => {
 });
 
 byId('delete-walk').addEventListener('click', () => {
-  if (!editing) return;
-  const name = editing.place?.name ?? 'Walk';
-  byId('delete-text').textContent =
-    `${name}, ${dateLabel(editing.date)}, ${editing.minutes} min. You can’t undo this.`;
-  deleteSheet.showModal();
-  byId('cancel-delete').focus();
-});
-byId('cancel-delete').addEventListener('click', () => deleteSheet.close());
-closeOnBackdrop(deleteSheet);
-byId('confirm-delete').addEventListener('click', () => {
-  if (!editing) return;
-  removeWalk(editing.id);
-  goTo('walks');
-  onChange();
-  showToast('Walk deleted');
+  const walk = editing;
+  if (!walk) return;
+  const text = `${walk.place?.name ?? 'Walk'}, ${dateLabel(walk.date)}, ${walk.minutes} min. You can’t undo this.`;
+  confirmDelete('Delete this walk?', text, 'Delete walk', () => {
+    removeWalk(walk.id);
+    goTo('walks');
+    onChange();
+    showToast('Walk deleted');
+  });
 });
 
 /** Sets up the screen. The listener runs after a walk is added, changed or deleted here. */
@@ -197,5 +251,11 @@ export function startLogScreen(listener: () => void): void {
     () => loadWalks().find((walk) => walk.place?.lat !== undefined)?.place ?? null,
     () => void showMap(),
   );
-  onLeaveScreen(hideMap);
+  onScreen((screen, previous) => {
+    if (previous === 'log') hideMap();
+    if (screen === 'log' && previous === 'dog') {
+      renderDogPicks();
+      void showMap();
+    }
+  });
 }

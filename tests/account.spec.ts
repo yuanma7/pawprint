@@ -1,4 +1,5 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
+import { addDog, pickTime } from './helpers';
 
 const USER = { id: '11111111-1111-4111-8111-111111111111', email: 'sam@example.com', aud: 'authenticated' };
 const HEADERS = {
@@ -8,12 +9,22 @@ const HEADERS = {
     'authorization, apikey, content-type, prefer, range, x-client-info, x-supabase-api-version, accept-profile, content-profile, x-retry-count',
 };
 
-type Row = { id: string; date: string; minutes: number; note: string; start_time: string | null; created_at: string };
+type Row = {
+  id: string;
+  date: string;
+  minutes: number;
+  note: string;
+  start_time: string | null;
+  dog_ids: string[];
+  created_at: string;
+};
+type DogRow = { id: string; name: string; gone: boolean };
 
 /** Stands in for Supabase, with its rows in memory. */
 async function fakeSupabase(context: BrowserContext) {
   const server = {
     rows: new Map<string, Row>(),
+    dogs: new Map<string, DogRow>(),
     password: 'walk-the-dog', // for USER's account
     emails: [] as string[], // what kind was sent, and to whom
     emailStatus: 200,
@@ -47,6 +58,13 @@ async function fakeSupabase(context: BrowserContext) {
       return reply(USER);
     }
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: HEADERS });
+    if (url.pathname === '/rest/v1/dogs') {
+      if (request.method() === 'POST') {
+        for (const row of request.postDataJSON() as DogRow[]) server.dogs.set(row.id, row);
+        return reply([], 201);
+      }
+      return reply([...server.dogs.values()]);
+    }
     if (url.pathname === '/rest/v1/walks') {
       if (request.method() === 'POST') {
         for (const row of request.postDataJSON() as Row[]) server.rows.set(row.id, row);
@@ -302,7 +320,7 @@ test('keeps the start time in the account', async ({ page, context }) => {
   await openLink(page);
   await page.getByRole('button', { name: 'Log walk' }).click();
   await page.getByRole('button', { name: 'Yesterday' }).click();
-  await page.getByLabel('Start time').fill('07:15');
+  await pickTime(page, '7:15 AM');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => [...server.rows.values()].map((row) => row.start_time)).toEqual(['07:15']);
 
@@ -385,7 +403,7 @@ test("a guest's walks move into their account when they sign in", async ({ page,
 
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
-  await expect(page.getByText('Walks already on this device will be added')).toBeVisible();
+  await expect(page.getByText('already on this device will be added to your account')).toBeVisible();
   await signIn(page, 'walk-the-dog');
   await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
   await expect(page.getByRole('listitem')).toContainText('Logged as a guest');
@@ -427,4 +445,40 @@ test('a guest can go back from the sign-in screen', async ({ page, context }) =>
   await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
+});
+
+test('keeps dogs, and which walks they came on, in the account', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await continueAsGuest(page);
+  await addDog(page, 'Biscuit'); // as a guest, so the dog has to move into the account too
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await signIn(page, 'walk-the-dog');
+  await logWalk(page, 'With Biscuit');
+  await expect.poll(() => [...server.dogs.values()].map((dog) => dog.name)).toEqual(['Biscuit']);
+  const [id] = server.dogs.keys();
+  await expect.poll(() => [...server.rows.values()].map((row) => row.dog_ids)).toEqual([[id]]);
+
+  // Signing out clears the dogs from this device. Signing in brings them back.
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('Biscuit');
+  await signIn(page, 'walk-the-dog');
+  await expect(page.locator('#walks')).toContainText('Biscuit');
+
+  await page.getByRole('button', { name: 'Dogs', exact: true }).click();
+  await page.getByRole('button', { name: 'Edit Biscuit' }).click();
+  await page.getByRole('button', { name: 'Delete' }).click();
+  await page.getByRole('button', { name: 'Delete dog' }).click();
+  await expect.poll(() => server.dogs.get(id)?.gone).toBe(true);
+});
+
+test('says when a dog has not uploaded yet', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  server.down = true;
+  await addDog(page, 'Biscuit');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByText("1 dog hasn't uploaded yet")).toBeVisible();
 });

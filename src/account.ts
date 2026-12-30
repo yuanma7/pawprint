@@ -1,6 +1,7 @@
 import { isAuthError, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
 import { byId } from './dom';
-import { goTo, setTabs } from './screens';
+import { adoptLocalDogs, forgetDogs, readDogs, waitingDogs } from './dogs';
+import { goTo } from './screens';
 import { linkFailed, openedFromLink, resettingPassword, supabase } from './supabase';
 import { sync } from './sync';
 import { showToast } from './toast';
@@ -86,7 +87,7 @@ function render(): void {
   const showSignIn = supabase !== null && (needsSignIn || mode === 'new-password');
   byId('sign-in').hidden = !showSignIn;
   byId('home').hidden = showSignIn;
-  setTabs(account !== null || guest);
+  byId('tab-account').hidden = supabase === null;
 
   const { title, text, submit, other } = SCREENS[mode];
   const hasPassword = mode === 'sign-in' || mode === 'create' || mode === 'new-password';
@@ -95,7 +96,7 @@ function render(): void {
     mode === 'sent' && sent
       ? `We sent a link to ${sent.to}. Open it ${sent.kind === 'signup' ? 'to finish creating your account' : 'to choose a new password'}. If it doesn't arrive in a few minutes, look in your spam folder.`
       : text;
-  byId('adopt-note').hidden = !(mode === 'sign-in' || mode === 'create') || !hasLocalWalks();
+  byId('adopt-note').hidden = !(mode === 'sign-in' || mode === 'create') || !(hasLocalWalks() || readDogs(null).length > 0);
   byId('email-field').hidden = mode === 'sent' || mode === 'new-password';
   byId('password-field').hidden = !hasPassword;
   byId('password-label').textContent = mode === 'new-password' ? 'New password' : 'Password';
@@ -136,6 +137,7 @@ function setAccount(next: Account | null): void {
   useAccount(next?.id ?? null);
   if (next) {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(next));
+    adoptLocalDogs(next.id);
     adoptLocalWalks(next.id);
     passwordInput.value = '';
   } else {
@@ -291,13 +293,21 @@ export function renderAccount(): void {
       'Your walks are only on this device, and clearing your browser data deletes them. Create an account to keep them safe and see them on all your devices.';
     return;
   }
-  const waiting = waitingCount(account.id);
+  const walks = waitingCount(account.id);
+  const dogs = waitingDogs(account.id);
+  const waiting = walks + dogs;
+  const what = [
+    walks > 0 ? `${walks} ${walks === 1 ? 'walk' : 'walks'}` : '',
+    dogs > 0 ? `${dogs} ${dogs === 1 ? 'dog' : 'dogs'}` : '',
+  ]
+    .filter(Boolean)
+    .join(' and ');
   byId('account-email').textContent = account.email;
   byId('account-waiting').hidden = waiting === 0;
   byId('account-waiting').textContent =
     waiting === 1
-      ? "1 walk hasn't uploaded yet. If you sign out now, it stays on this device until you sign in again."
-      : `${waiting} walks haven't uploaded yet. If you sign out now, they stay on this device until you sign in again.`;
+      ? `${what} hasn't uploaded yet. If you sign out now, it stays on this device until you sign in again.`
+      : `${what} haven't uploaded yet. If you sign out now, they stay on this device until you sign in again.`;
 }
 
 signOutButton.addEventListener('click', async () => {
@@ -307,6 +317,7 @@ signOutButton.addEventListener('click', async () => {
   // Signs out this device only. It works without a signal, so a failed request can be ignored.
   await supabase.auth.signOut({ scope: 'local' });
   forgetAccount(id);
+  forgetDogs(id);
   setAccount(null);
   signOutButton.disabled = false;
 });

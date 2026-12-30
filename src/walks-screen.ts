@@ -1,5 +1,7 @@
+import { avatar } from './avatar';
 import { dateLabel, daysAgo, daysSinceMonday, durationLabel, timeLabel } from './dates';
 import { byId } from './dom';
+import { allDogs, dogNames, loadDogs, type Dog } from './dogs';
 import { openWalk, openNewWalk } from './log-screen';
 import { isWaiting } from './sync';
 import { loadWalks, type Walk } from './walks';
@@ -20,7 +22,7 @@ function line(className: string, text: string): HTMLSpanElement {
   return span;
 }
 
-function walkItem(walk: Walk): HTMLLIElement {
+function walkItem(walk: Walk, everyDog: Dog[]): HTMLLIElement {
   const item = document.createElement('li');
   const button = document.createElement('button');
   button.type = 'button';
@@ -29,10 +31,28 @@ function walkItem(walk: Walk): HTMLLIElement {
   const info = document.createElement('span');
   info.className = 'walk-info';
   info.append(line('walk-title', walk.place?.name ?? 'Walk'), line('walk-when', whenLabel(walk)));
+  const dogs = everyDog.filter((dog) => walk.dogs?.includes(dog.id));
+  if (dogs.length > 0) {
+    const pack = document.createElement('span');
+    pack.className = 'walk-dogs';
+    pack.append(...dogs.map(() => avatar('avatar-walk')), line('walk-dog-names', dogNames(dogs)));
+    info.append(pack);
+  }
   if (walk.note) info.append(line('walk-note', walk.note));
 
   button.append(info, line('walk-minutes', `${walk.minutes} min`));
   item.append(button);
+  return item;
+}
+
+function dogWeek(dog: Dog, minutes: number, most: number): HTMLLIElement {
+  const track = line('dog-track', '');
+  track.setAttribute('aria-hidden', 'true');
+  const bar = document.createElement('span');
+  bar.style.width = minutes ? `max(12px, ${Math.round((minutes / most) * 100)}%)` : '0';
+  track.append(bar);
+  const item = document.createElement('li');
+  item.append(avatar('avatar-week'), line('dog-week-name', dog.name), track, line('dog-week-total', durationLabel(minutes)));
   return item;
 }
 
@@ -49,6 +69,18 @@ function renderWeek(walks: Walk[]): void {
 
   byId('week-total').textContent = durationLabel(total);
   byId('week-count').textContent = thisWeek.length === 1 ? '1 walk' : `${thisWeek.length} walks`;
+
+  // With several dogs, show how long each one walked instead of each day.
+  const dogs = loadDogs();
+  byId('week-days').hidden = dogs.length > 1;
+  byId('week-dogs').hidden = dogs.length < 2;
+  byId('week-dogs-count').textContent = byId('week-count').textContent;
+  const perDog = dogs.map((dog) =>
+    thisWeek.filter((walk) => walk.dogs?.includes(dog.id)).reduce((sum, walk) => sum + walk.minutes, 0),
+  );
+  byId('week-dog-list').replaceChildren(
+    ...dogs.map((dog, i) => dogWeek(dog, perDog[i], Math.max(60, ...perDog))),
+  );
 
   const chart = byId('week-chart');
   chart.setAttribute('aria-label', `Minutes walked each day, Monday to Sunday: ${perDay.join(', ')}`);
@@ -68,7 +100,8 @@ function renderWeek(walks: Walk[]): void {
 export function renderWalks(): void {
   const walks = loadWalks();
   const list = byId('walks');
-  list.replaceChildren(...walks.map(walkItem));
+  const everyDog = allDogs();
+  list.replaceChildren(...walks.map((walk) => walkItem(walk, everyDog)));
   list.hidden = walks.length === 0;
   byId('empty').hidden = walks.length > 0;
   byId('waiting').hidden = !isWaiting();

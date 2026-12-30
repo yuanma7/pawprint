@@ -19,7 +19,7 @@ export default defineConfig({
   projects: [
     {
       name: 'on-device',
-      testMatch: 'home.spec.ts',
+      testMatch: ['home.spec.ts', 'dogs.spec.ts'],
       use: { ...phone, baseURL: 'http://localhost:4173' },
     },
     {

@@ -11,9 +11,14 @@ export function hideToast(): void {
   byId('toast').hidden = true;
 }
 
-/** Shows a short message above the Log walk button, with Undo if there is a way to. */
-export function showToast(message: string, onUndo: (() => void) | null = null): void {
+/** Shows a short message above a screen's main button, with Undo if there is a way to. */
+export function showToast(
+  message: string,
+  onUndo: (() => void) | null = null,
+  place: 'walks-status' | 'dogs-status' = 'walks-status',
+): void {
   hideToast();
+  byId(place).append(byId('toast'));
   undo = onUndo;
   byId('toast-text').textContent = message;
   byId('undo').hidden = onUndo === null;

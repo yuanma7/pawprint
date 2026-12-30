@@ -1,3 +1,4 @@
+import { readDogs, waitingDogs, writeDogs, type Dog } from './dogs';
 import { supabase } from './supabase';
 import { currentAccount, readStored, waitingCount, writeStored, type Walk } from './walks';
 
@@ -15,11 +16,22 @@ interface WalkRow {
   place_id: string | null;
   place_lat: number | null;
   place_lng: number | null;
+  dog_ids: string[];
+  created_at: string;
+}
+
+interface DogRow {
+  id: string;
+  name: string;
+  breed: string;
+  birthday: string | null;
+  gone: boolean;
   created_at: string;
 }
 
 const COLUMNS =
-  'id, date, start_time, minutes, note, place_name, place_address, place_id, place_lat, place_lng, created_at';
+  'id, date, start_time, minutes, note, place_name, place_address, place_id, place_lat, place_lng, dog_ids, created_at';
+const DOG_COLUMNS = 'id, name, breed, birthday, gone, created_at';
 
 function toRow(walk: Walk): WalkRow {
   return {
@@ -33,6 +45,7 @@ function toRow(walk: Walk): WalkRow {
     place_id: walk.place?.id ?? null,
     place_lat: walk.place?.lat ?? null,
     place_lng: walk.place?.lng ?? null,
+    dog_ids: walk.dogs ?? [],
     created_at: new Date(walk.createdAt).toISOString(),
   };
 }
@@ -53,10 +66,26 @@ function fromRow(row: WalkRow): Walk {
           lng: row.place_lng ?? undefined,
         }
       : null,
+    dogs: row.dog_ids ?? [],
     createdAt: Date.parse(row.created_at),
     synced: true,
   };
 }
+
+const toDogRow = (dog: Dog): DogRow => ({
+  id: dog.id,
+  name: dog.name,
+  breed: dog.breed,
+  birthday: dog.birthday,
+  gone: dog.gone ?? false,
+  created_at: new Date(dog.createdAt).toISOString(),
+});
+
+const fromDogRow = ({ created_at, ...row }: DogRow): Dog => ({
+  ...row,
+  createdAt: Date.parse(created_at),
+  synced: true,
+});
 
 let onChange: () => void = () => {};
 let current: Promise<void> | null = null;
@@ -68,25 +97,43 @@ export function onSync(listener: () => void): void {
   onChange = listener;
 }
 
-/** True when a walk couldn't be uploaded and is only on this device for now. */
+/** True when a walk or dog couldn't be uploaded and is only on this device for now. */
 export function isWaiting(): boolean {
   const account = currentAccount();
-  return failed && account !== null && waitingCount(account) > 0; // a guest's walks are never uploaded
+  return failed && account !== null && waitingCount(account) + waitingDogs(account) > 0; // a guest's are never uploaded
 }
 
-async function fetchAll(client: NonNullable<typeof supabase>): Promise<WalkRow[]> {
-  const rows: WalkRow[] = [];
+type Client = NonNullable<typeof supabase>;
+
+async function fetchAll<Row>(client: Client, table: string, columns: string): Promise<Row[]> {
+  const rows: Row[] = [];
   for (;;) {
     const { data, error } = await client
-      .from('walks')
-      .select(COLUMNS)
+      .from(table)
+      .select(columns)
       .retry(false) // the library's own retries would hide a lost signal for several seconds
       .order('id')
       .range(rows.length, rows.length + PAGE_SIZE - 1);
     if (error) throw error;
-    rows.push(...data);
+    rows.push(...(data as Row[]));
     if (data.length < PAGE_SIZE) return rows;
   }
+}
+
+async function syncDogs(client: Client, account: string): Promise<void> {
+  const changed = readDogs(account).filter((dog) => !dog.synced);
+  const sent = new Map(changed.map((dog) => [dog.id, JSON.stringify(dog)]));
+  if (changed.length > 0) {
+    const { error } = await client.from('dogs').upsert(changed.map(toDogRow));
+    if (error) throw error;
+  }
+  const rows = await fetchAll<DogRow>(client, 'dogs', DOG_COLUMNS);
+  if (currentAccount() !== account) return;
+
+  // Keep dogs added or edited here during the requests above.
+  const pending = readDogs(account).filter((dog) => !dog.synced && sent.get(dog.id) !== JSON.stringify(dog));
+  const pendingIds = new Set(pending.map((dog) => dog.id));
+  writeDogs(account, [...pending, ...rows.filter((row) => !pendingIds.has(row.id)).map(fromDogRow)]);
 }
 
 async function syncOnce(account: string): Promise<void> {
@@ -96,6 +143,10 @@ async function syncOnce(account: string): Promise<void> {
   const { data, error: sessionError } = await supabase.auth.getSession();
   if (sessionError) throw sessionError;
   if (data.session?.user.id !== account) throw new Error('Not signed in to this account');
+
+  // Dogs first, so that a walk never arrives on another device before its dogs.
+  await syncDogs(supabase, account);
+  if (currentAccount() !== account) return;
 
   const stored = readStored(account);
   const deletedIds = new Set(stored.filter((walk) => walk.deleted).map((walk) => walk.id));
@@ -111,7 +162,7 @@ async function syncOnce(account: string): Promise<void> {
     const { error } = await supabase.from('walks').upsert(added.map(toRow));
     if (error) throw error;
   }
-  const rows = await fetchAll(supabase);
+  const rows = await fetchAll<WalkRow>(supabase, 'walks', COLUMNS);
   if (currentAccount() !== account) return;
 
   // Read again, as walks may have been added, edited or deleted here during the requests above.
@@ -137,7 +188,7 @@ async function run(): Promise<void> {
     } catch (error) {
       failed = true;
       if (navigator.onLine) {
-        console.warn('Could not sync walks, will try again', error);
+        console.warn('Could not sync, will try again', error);
         retryTimer = window.setTimeout(sync, RETRY_MS);
       }
     }

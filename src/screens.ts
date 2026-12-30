@@ -1,60 +1,74 @@
 import { byId } from './dom';
 
-// Walks and Account are tabs. Log walk covers the tabs until it is saved or closed.
-export type Screen = 'walks' | 'account' | 'log';
+// Walks, Dogs and Account are tabs. The log and dog forms cover the tabs until saved or closed.
+export type Screen = 'walks' | 'dogs' | 'account' | 'log' | 'dog';
 
-const SCREENS: Screen[] = ['walks', 'account', 'log'];
+const TABS: Screen[] = ['walks', 'dogs', 'account'];
+const SCREENS: Screen[] = [...TABS, 'log', 'dog'];
+
+type Listener = (screen: Screen, previous: Screen) => void;
 
 let current: Screen = 'walks';
-let hasTabs = false;
-let onLeave: () => void = () => {};
+let depth = 0; // how many screens the phone's back button can still go back through
+const listeners: Listener[] = [];
 
 function show(screen: Screen): void {
-  if (screen !== current) onLeave();
+  const previous = current;
   current = screen;
   document.querySelectorAll<HTMLDialogElement>('dialog[open]').forEach((dialog) => dialog.close());
   for (const name of SCREENS) byId(`screen-${name}`).hidden = name !== screen;
 
-  byId('tabs').hidden = !hasTabs || screen === 'log';
-  for (const name of ['walks', 'account']) {
+  byId('tabs').hidden = !TABS.includes(screen);
+  for (const name of TABS) {
     byId(`tab-${name}`).setAttribute('aria-current', name === screen ? 'page' : 'false');
   }
+  if (previous !== screen) listeners.forEach((listener) => listener(screen, previous));
 }
 
 /**
  * Moves to a screen. Walks is always at the bottom of the browser's history, so the phone's
- * back button returns to it from anywhere, instead of leaving the app.
+ * back button returns to it from anywhere, instead of leaving the app. A form goes on top of
+ * the screen that opened it, so that going back returns there.
  */
 export function goTo(screen: Screen): void {
   if (screen === current) return;
   if (screen === 'walks') {
-    history.back(); // shows Walks through the popstate listener below
+    history.go(-depth); // shows Walks through the popstate listener below
     return;
   }
-  if (current === 'walks') history.pushState({ screen }, '');
-  else history.replaceState({ screen }, '');
+  const switchingTabs = TABS.includes(screen) && current !== 'walks';
+  if (switchingTabs) {
+    history.replaceState({ screen, depth }, '');
+  } else {
+    depth += 1;
+    history.pushState({ screen, depth }, '');
+  }
   show(screen);
   byId(`screen-${screen}`).querySelector<HTMLElement>('h1')?.focus();
 }
 
-export function setTabs(visible: boolean): void {
-  hasTabs = visible;
-  show(current);
+/** Closes a form, and returns to the screen it was opened from. */
+export function goBack(): void {
+  history.back();
 }
 
-/** Runs when the person leaves a screen, including with the phone's back button. */
-export function onLeaveScreen(listener: () => void): void {
-  onLeave = listener;
+/** Runs after each move between screens, including with the phone's back button. */
+export function onScreen(listener: Listener): void {
+  listeners.push(listener);
 }
 
 // After a reload the app starts on Walks, whatever was open before.
 history.replaceState(null, '');
 
 window.addEventListener('popstate', (event: PopStateEvent) => {
-  const screen = (event.state as { screen?: Screen } | null)?.screen;
-  // Going forward to a finished form would show it empty, so only the tab can be returned to.
-  show(screen === 'account' ? 'account' : 'walks');
+  const state = event.state as { screen: Screen; depth: number } | null;
+  const next = state?.depth ?? 0;
+  if (state && next > depth && !TABS.includes(state.screen)) {
+    history.go(depth - next); // going forward would open a finished form, so stay here
+    return;
+  }
+  depth = next;
+  show(state?.screen ?? 'walks');
 });
 
-byId('tab-walks').addEventListener('click', () => goTo('walks'));
-byId('tab-account').addEventListener('click', () => goTo('account'));
+for (const name of TABS) byId(`tab-${name}`).addEventListener('click', () => goTo(name));
