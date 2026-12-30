@@ -365,23 +365,23 @@ input[type='time'] {
 
 /* Sign in */
 .sign-in-form {
-  padding: 32px 24px 24px;
-}
-
-.sign-in-step {
-  display: flex;
-  flex-direction: column;
-  gap: 12px;
   font-size: 17px;
   line-height: 1.4;
 }
 
-.sign-in-step .field {
-  margin-top: 8px;
+.sign-in-form p {
+  overflow-wrap: anywhere;
 }
 
-.sign-in-step strong {
-  overflow-wrap: anywhere;
+.text-button {
+  align-self: flex-start;
+  height: 48px;
+  margin-top: -8px;
+  background: transparent;
+  font-size: 17px;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 /* This week */

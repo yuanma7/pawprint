@@ -63,35 +63,34 @@
       <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
 
       <div class="panel">
-        <form id="sign-in-form" class="sign-in-form" aria-label="Sign in" novalidate>
-          <div id="ask-email" class="sign-in-step">
-            <h2>Sign in</h2>
-            <p>Keep every walk safe, and see them on all your devices. No password needed.</p>
-            <p id="adopt-note" hidden>Walks already on this device will be added to your account.</p>
-            <div class="field">
-              <label class="label" for="email">Email</label>
-              <input
-                id="email"
-                class="text-input"
-                type="email"
-                autocomplete="email"
-                placeholder="name@example.com"
-                required
-              />
-            </div>
+        <form id="sign-in-form" class="fields sign-in-form" aria-labelledby="auth-title" novalidate>
+          <h2 id="auth-title" tabindex="-1"></h2>
+          <p id="auth-text"></p>
+          <p id="adopt-note" hidden>Walks already on this device will be added to your account.</p>
+          <div id="email-field" class="field">
+            <label class="label" for="email">Email</label>
+            <input
+              id="email"
+              class="text-input"
+              type="email"
+              autocomplete="username"
+              autocapitalize="none"
+              placeholder="you@example.com"
+              required
+            />
           </div>
-          <div id="email-sent" class="sign-in-step" hidden>
-            <h2 id="sent-title" tabindex="-1">Check your email</h2>
-            <p>We sent a sign-in link to <strong id="sent-to"></strong>. Open it on this device.</p>
-            <p>Nothing there after a few minutes? Look in your spam folder.</p>
+          <div id="password-field" class="field">
+            <label id="password-label" class="label" for="password">Password</label>
+            <input id="password" class="text-input" type="password" />
           </div>
+          <button type="button" id="forgot-password" class="text-button">Forgot password?</button>
         </form>
       </div>
 
       <div class="actions">
         <p id="sign-in-error" class="error" role="alert" hidden></p>
-        <button type="submit" id="send-link" form="sign-in-form" class="submit">Send me a link</button>
-        <button type="button" id="change-email" class="secondary" hidden>Use a different email</button>
+        <button type="submit" id="auth-submit" form="sign-in-form" class="submit"></button>
+        <button type="button" id="auth-other" class="secondary"></button>
       </div>
     </main>
 

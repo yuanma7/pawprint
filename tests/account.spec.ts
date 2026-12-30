@@ -12,7 +12,14 @@ type Row = { id: string; date: string; minutes: number; note: string; start_time
 
 /** Stands in for Supabase, with its rows in memory. */
 async function fakeSupabase(context: BrowserContext) {
-  const server = { rows: new Map<string, Row>(), emails: [] as string[], down: false, otpStatus: 200, reading: Promise.resolve() };
+  const server = {
+    rows: new Map<string, Row>(),
+    password: 'walk-the-dog', // for USER's account
+    emails: [] as string[], // what kind was sent, and to whom
+    emailStatus: 200,
+    down: false,
+    reading: Promise.resolve(),
+  };
   await context.route('https://fonts.googleapis.com/**', (route) => route.abort());
   await context.route('http://supabase.test/**', async (route) => {
     const request = route.request();
@@ -21,11 +28,24 @@ async function fakeSupabase(context: BrowserContext) {
 
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: HEADERS });
     if (server.down) return route.abort('internetdisconnected');
-    if (url.pathname === '/auth/v1/otp') {
-      server.emails.push(request.postDataJSON().email);
-      return reply(server.otpStatus === 200 ? {} : { message: 'rate limit' }, server.otpStatus);
+    const fail = (status: number, code: string) => reply({ code, error_code: code, message: code }, status);
+    if (url.pathname === '/auth/v1/token') {
+      const { email, password } = request.postDataJSON();
+      const matches = email === USER.email && password === server.password;
+      return matches ? reply(newSession()) : fail(400, 'invalid_credentials');
     }
-    if (url.pathname === '/auth/v1/user') return reply(USER);
+    if (['/auth/v1/signup', '/auth/v1/recover', '/auth/v1/resend'].includes(url.pathname)) {
+      if (server.emailStatus !== 200) return fail(server.emailStatus, 'over_email_send_rate_limit');
+      const { email } = request.postDataJSON();
+      // Supabase answers like this when the email already has an account.
+      if (url.pathname.endsWith('signup') && email === USER.email) return reply({ ...USER, identities: [] });
+      server.emails.push(`${url.pathname.split('/').at(-1)} ${email}`);
+      return reply(url.pathname.endsWith('signup') ? { id: 'new', email, identities: [{}] } : {});
+    }
+    if (url.pathname === '/auth/v1/user') {
+      if (request.method() === 'PUT') server.password = request.postDataJSON().password;
+      return reply(USER);
+    }
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: HEADERS });
     if (url.pathname === '/rest/v1/walks') {
       if (request.method() === 'POST') {
@@ -52,15 +72,32 @@ async function fakeSupabase(context: BrowserContext) {
   return server;
 }
 
-/** Opens the app the way the link in the email does. */
-async function openLink(page: Page) {
+function newSession() {
   const encode = (value: object) => Buffer.from(JSON.stringify(value)).toString('base64url');
   const expires = Math.floor(Date.now() / 1000) + 3600;
   const token = `${encode({ alg: 'HS256', typ: 'JWT' })}.${encode({ sub: USER.id, exp: expires })}.c2ln`;
-  await page.goto(
-    `/#access_token=${token}&expires_at=${expires}&expires_in=3600&refresh_token=refresh&token_type=bearer&type=magiclink`,
-  );
-  await expect(page.getByRole('button', { name: 'Log walk' })).toBeVisible();
+  return {
+    access_token: token,
+    refresh_token: 'refresh',
+    token_type: 'bearer',
+    expires_in: 3600,
+    expires_at: expires,
+    user: USER,
+  };
+}
+
+/** Opens the app the way a link in an email does. */
+async function openLink(page: Page, type = 'signup') {
+  const { user, ...session } = newSession();
+  const details = Object.entries(session).map(([name, value]) => [name, String(value)]);
+  await page.goto(`/#${new URLSearchParams([...details, ['type', type]])}`);
+  if (type === 'signup') await expect(page.getByRole('button', { name: 'Log walk' })).toBeVisible();
+}
+
+async function signIn(page: Page, password: string) {
+  await page.getByLabel('Email').fill(USER.email);
+  await page.getByLabel('Password').fill(password);
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 
 async function logWalk(page: Page, note: string) {
@@ -71,23 +108,86 @@ async function logWalk(page: Page, note: string) {
 
 const notes = (server: { rows: Map<string, Row> }) => [...server.rows.values()].map((row) => row.note);
 
-test('sends a sign-in link', async ({ page, context }) => {
-  const server = await fakeSupabase(context);
+test('signs in with a password', async ({ page, context }) => {
+  await fakeSupabase(context);
   await page.goto('/');
-  await page.getByRole('button', { name: 'Send me a link' }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
   await expect(page.getByText('Enter your email address')).toBeVisible();
 
-  await page.getByLabel('Email').fill('sam@example.com');
-  await page.getByRole('button', { name: 'Send me a link' }).click();
-  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
-  await expect(page.getByText('sam@example.com')).toBeVisible();
-  expect(server.emails).toEqual(['sam@example.com']);
+  await signIn(page, 'wrong-password');
+  await expect(page.getByText("That email and password don't match")).toBeVisible();
 
-  server.otpStatus = 429;
+  await signIn(page, 'walk-the-dog');
+  await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
+  // The password must not be kept anywhere on the device or left in the form.
+  expect(await page.evaluate(() => JSON.stringify(localStorage))).not.toContain('walk-the-dog');
+  await expect(page.locator('#password')).toHaveValue('');
+});
+
+test('keeps what was typed while the page was still loading', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await page.goto('/', { waitUntil: 'domcontentloaded' });
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Password').fill('typed early');
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible();
+  await expect(page.getByLabel('Password')).toHaveValue('typed early');
+});
+
+test('creates an account and asks to confirm the email', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Email').fill('new@example.com');
+  await page.getByLabel('Password').fill('short');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('Use at least 8 characters')).toBeVisible();
+  expect(server.emails).toEqual([]);
+
+  await page.getByLabel('Password').fill('long enough');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  await expect(page.getByText('new@example.com')).toBeVisible();
+  expect(server.emails).toEqual(['signup new@example.com']);
+
+  server.emailStatus = 429;
   await page.getByRole('button', { name: 'Send again' }).click();
-  await expect(page.getByText('Too many links requested')).toBeVisible();
-  await page.getByRole('button', { name: 'Use a different email' }).click();
-  await expect(page.getByLabel('Email')).toBeVisible();
+  await expect(page.getByText('Too many emails requested')).toBeVisible();
+});
+
+test('points people who already have an account to sign in', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Email').fill(USER.email);
+  await page.getByLabel('Password').fill('long enough');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByText('You already have an account')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('resets a forgotten password', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await page.goto('/');
+  await page.getByLabel('Email').fill(USER.email);
+  await page.getByRole('button', { name: 'Forgot password?' }).click();
+  await expect(page.getByLabel('Email')).toHaveValue(USER.email);
+  await page.getByRole('button', { name: 'Send link' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+  expect(server.emails).toEqual(['recover sam@example.com']);
+
+  await page.goto('about:blank');
+  await openLink(page, 'recovery');
+  await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
+  await page.getByLabel('New password', { exact: true }).fill('a better one');
+  await page.getByRole('button', { name: 'Save password' }).click();
+  await expect(page.getByText('Password saved')).toBeVisible();
+  expect(server.password).toBe('a better one');
+
+  await page.getByRole('button', { name: 'Account' }).click();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await signIn(page, 'a better one');
+  await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
 });
 
 test('explains an expired link', async ({ page, context }) => {
