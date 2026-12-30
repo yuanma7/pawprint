@@ -1,0 +1,102 @@
+// The questions about a place, and how the answers read.
+
+import { daysAgo, fromKey, PHONE, shortDate } from './dates';
+import type { Answers, Details, Exception, Kind } from './place-details';
+import type { Walk } from './walks';
+
+export type Topic = keyof Answers;
+
+interface Question {
+  topic: Topic;
+  text: string;
+  choices: { value: string; text: string; reads: string }[]; // what the button says, and what it means later
+}
+
+export const KINDS: { value: Kind; text: string; examples: string }[] = [
+  { value: 'outdoors', text: 'Outdoors', examples: 'Park, beach, trail' },
+  { value: 'venue', text: 'Venue', examples: 'Café, pub, shop' },
+];
+
+export const EXCEPTIONS: { value: Exception; text: string }[] = [
+  { value: 'sport', text: 'When sport is on' },
+  { value: 'times', text: 'At set times' },
+  { value: 'seasons', text: 'In some seasons' },
+];
+
+const question = (topic: Topic, text: string, choices: [string, string, string][]): Question => ({
+  topic,
+  text,
+  choices: choices.map(([value, label, reads]) => ({ value, text: label, reads })),
+});
+
+export const QUESTIONS: Record<Kind, Question[]> = {
+  outdoors: [
+    question('offLeash', 'Off-leash', [
+      ['yes', 'Yes', 'Off-leash'],
+      ['sometimes', 'Sometimes', 'Off-leash sometimes'],
+      ['no', 'No', 'On leash only'],
+    ]),
+    question('fenced', 'Fully fenced', [
+      ['yes', 'Yes', 'Fully fenced'],
+      ['partly', 'Partly', 'Partly fenced'],
+      ['no', 'No', 'Not fenced'],
+    ]),
+    question('swimming', 'Swimming', [
+      ['yes', 'Yes', 'Swimming'],
+      ['no', 'No', 'No swimming'],
+    ]),
+    question('water', 'Drinking water', [
+      ['yes', 'Yes', 'Drinking water'],
+      ['no', 'No', 'No drinking water'],
+    ]),
+    question('shade', 'Shade', [
+      ['lots', 'Lots', 'Lots of shade'],
+      ['some', 'Some', 'Some shade'],
+      ['none', 'None', 'No shade'],
+    ]),
+    question('lights', 'Lights at night', [
+      ['yes', 'Yes', 'Lights at night'],
+      ['no', 'No', 'No lights at night'],
+    ]),
+  ],
+  venue: [
+    question('dogs', 'Dogs allowed', [
+      ['inside', 'Inside', 'Dogs allowed inside'],
+      ['outside', 'Outside only', 'Dogs allowed outside only'],
+      ['no', 'No', 'Dogs not allowed'],
+    ]),
+  ],
+};
+
+export const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
+
+/** "Off-leash, fully fenced, some shade" */
+export const inOneLine = (parts: string[]) => parts.map((part, i) => (i ? lowerFirst(part) : part)).join(', ');
+
+function join(parts: string[]): string {
+  return parts.length < 2 ? parts.join('') : `${parts.slice(0, -1).join(', ')} and ${parts.at(-1)}`;
+}
+
+/** How an answer reads on its own, such as "Off-leash, except when sport is on". Empty if there is none. */
+export function reads(details: Details, { topic, choices }: Question): string {
+  const answer = details.answers[topic];
+  if (topic === 'offLeash' && answer === 'sometimes' && details.except.length > 0) {
+    const except = EXCEPTIONS.filter(({ value }) => details.except.includes(value)).map(({ text }) => lowerFirst(text));
+    return `Off-leash, except ${join(except)}`;
+  }
+  return choices.find(({ value }) => value === answer)?.reads ?? '';
+}
+
+/** "today", "on Sunday" or "on Dec 14" */
+function lastOn(date: string): string {
+  if (date === daysAgo(0)) return 'today';
+  if (date === daysAgo(1)) return 'yesterday';
+  return `on ${date > daysAgo(7) ? fromKey(date).toLocaleDateString(PHONE, { weekday: 'long' }) : shortDate(date)}`;
+}
+
+/** "4 walks, last on Sunday" */
+export function visitsLabel(visits: Walk[]): string {
+  if (visits.length === 0) return 'No walks yet';
+  if (visits.length === 1) return `1 walk, ${lastOn(visits[0].date)}`;
+  return `${visits.length} walks, last ${lastOn(visits[0].date)}`;
+}

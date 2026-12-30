@@ -1,5 +1,6 @@
 import { readDogs, waitingDogs, writeDogs, type Dog } from './dogs';
-import { syncPhotos, waitingPhotos } from './photos';
+import { dropPhotos, syncPhotos, waitingPhotos } from './photos';
+import { fillGaps, readPlaces, waitingPlaces, writePlaces, type Answers, type Details, type Exception, type Kind } from './place-details';
 import { supabase } from './supabase';
 import { currentAccount, readStored, waitingCount, writeStored, type Walk } from './walks';
 
@@ -94,6 +95,84 @@ const fromDogRow = ({ created_at, photo_id, ...row }: DogRow): Dog => ({
   synced: true,
 });
 
+interface PlaceRow {
+  place_key: string;
+  name: string;
+  address: string | null;
+  geo_id: string | null;
+  lat: number | null;
+  lng: number | null;
+  kind: string | null;
+  off_leash: string | null;
+  off_leash_except: string[];
+  off_leash_times: string;
+  fenced: string | null;
+  swimming: string | null;
+  water: string | null;
+  shade: string | null;
+  lights: string | null;
+  dogs_allowed: string | null;
+  note: string;
+  photo_ids: string[];
+  updated_at: string;
+}
+
+const PLACE_COLUMNS =
+  'place_key, name, address, geo_id, lat, lng, kind, off_leash, off_leash_except, off_leash_times, fenced, swimming, water, shade, lights, dogs_allowed, note, photo_ids, updated_at';
+
+const toPlaceRow = ({ key, place, kind, answers, ...details }: Details): PlaceRow => ({
+  place_key: key,
+  // The database refuses longer ones, and a refused place would hold up everything after it.
+  name: place.name.slice(0, 200),
+  address: place.address?.slice(0, 400) ?? null,
+  geo_id: place.id ?? null,
+  lat: place.lat ?? null,
+  lng: place.lng ?? null,
+  kind,
+  off_leash: answers.offLeash ?? null,
+  off_leash_except: details.except,
+  off_leash_times: details.times,
+  fenced: answers.fenced ?? null,
+  swimming: answers.swimming ?? null,
+  water: answers.water ?? null,
+  shade: answers.shade ?? null,
+  lights: answers.lights ?? null,
+  dogs_allowed: answers.dogs ?? null,
+  note: details.note,
+  photo_ids: details.photos,
+  updated_at: new Date(details.updatedAt).toISOString(),
+});
+
+function fromPlaceRow(row: PlaceRow): Details {
+  const answers = {
+    offLeash: row.off_leash,
+    fenced: row.fenced,
+    swimming: row.swimming,
+    water: row.water,
+    shade: row.shade,
+    lights: row.lights,
+    dogs: row.dogs_allowed,
+  };
+  return {
+    key: row.place_key,
+    place: {
+      name: row.name,
+      address: row.address ?? undefined,
+      id: row.geo_id ?? undefined,
+      lat: row.lat ?? undefined,
+      lng: row.lng ?? undefined,
+    },
+    kind: row.kind as Kind | null,
+    answers: Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer !== null)) as Answers,
+    except: row.off_leash_except as Exception[],
+    times: row.off_leash_times,
+    note: row.note,
+    photos: row.photo_ids,
+    updatedAt: Date.parse(row.updated_at),
+    synced: true,
+  };
+}
+
 let onChange: () => void = () => {};
 let current: Promise<void> | null = null;
 let again = false;
@@ -119,19 +198,19 @@ export function forgetSync(): void {
 export function isWaiting(): boolean {
   const account = currentAccount();
   if (!failed || account === null) return false; // a guest's are never uploaded
-  return waitingCount(account) + waitingDogs(account) + waitingPhotos(account) > 0;
+  return waitingCount(account) + waitingDogs(account) + waitingPlaces(account) + waitingPhotos(account) > 0;
 }
 
 type Client = NonNullable<typeof supabase>;
 
-async function fetchAll<Row>(client: Client, table: string, columns: string): Promise<Row[]> {
+async function fetchAll<Row>(client: Client, table: string, columns: string, order = 'id'): Promise<Row[]> {
   const rows: Row[] = [];
   for (;;) {
     const { data, error } = await client
       .from(table)
       .select(columns)
       .retry(false) // the library's own retries would hide a lost signal for several seconds
-      .order('id')
+      .order(order)
       .range(rows.length, rows.length + PAGE_SIZE - 1);
     if (error) throw error;
     rows.push(...(data as Row[]));
@@ -153,6 +232,39 @@ async function syncDogs(client: Client, account: string): Promise<void> {
   const pending = readDogs(account).filter((dog) => !dog.synced && sent.get(dog.id) !== JSON.stringify(dog));
   const pendingIds = new Set(pending.map((dog) => dog.id));
   writeDogs(account, [...pending, ...rows.filter((row) => !pendingIds.has(row.id)).map(fromDogRow)]);
+}
+
+async function syncPlaces(client: Client, account: string): Promise<void> {
+  // A guest may have described a place that their account already knows, so compare them first.
+  if (readPlaces(account).some((details) => details.adopted)) {
+    const rows = await fetchAll<PlaceRow>(client, 'places', PLACE_COLUMNS, 'place_key');
+    if (currentAccount() !== account) return;
+    const known = new Map(rows.map((row) => [row.place_key, fromPlaceRow(row)]));
+    const compared = readPlaces(account).map(({ adopted, ...details }) => {
+      const other = known.get(details.key);
+      return adopted && other ? fillGaps(other, details) : details;
+    });
+    const kept = new Set(compared.flatMap(({ photos }) => photos));
+    const unused = readPlaces(account).flatMap(({ photos }) => photos.filter((id) => !kept.has(id)));
+    writePlaces(account, compared);
+    dropPhotos(unused, 'place');
+  }
+
+  const changed = readPlaces(account).filter((details) => !details.synced);
+  const sent = new Map(changed.map((details) => [details.key, JSON.stringify(details)]));
+  if (changed.length > 0) {
+    const { error } = await client.from('places').upsert(changed.map(toPlaceRow));
+    if (error) throw error;
+  }
+  const rows = await fetchAll<PlaceRow>(client, 'places', PLACE_COLUMNS, 'place_key');
+  if (currentAccount() !== account) return;
+
+  // Keep details changed here during the requests above.
+  const pending = readPlaces(account).filter(
+    (details) => !details.synced && sent.get(details.key) !== JSON.stringify(details),
+  );
+  const pendingKeys = new Set(pending.map((details) => details.key));
+  writePlaces(account, [...pending, ...rows.filter((row) => !pendingKeys.has(row.place_key)).map(fromPlaceRow)]);
 }
 
 async function syncOnce(account: string): Promise<void> {
@@ -192,12 +304,16 @@ async function syncOnce(account: string): Promise<void> {
   const fromDatabase = rows.filter((row) => !pendingIds.has(row.id)).map(fromRow);
   writeStored(account, [...pending, ...fromDatabase]);
 
-  // Photos last, as they are slow: everything else is safe and on show by now.
   onChange();
   if (!arrived) {
     arrived = true;
     onArrival();
   }
+  await syncPlaces(supabase, account);
+  if (currentAccount() !== account) return;
+
+  // Photos last, as they are slow: everything else is safe and on show by now.
+  onChange();
   await syncPhotos(supabase, account);
 }
 

@@ -3,7 +3,7 @@ import { openCalendar } from './calendar';
 import { confirmDelete } from './confirm-delete';
 import { cropPhoto } from './crop-photo';
 import { ageLabel, longDate } from './dates';
-import { byId } from './dom';
+import { byId, line } from './dom';
 import { loadDogs, saveDog, type Dog } from './dogs';
 import { closePicture, discardDrafts, draftDogPhoto, dropPhotos, keepDrafts, openPicture, type Crop } from './photos';
 import { goBack, goTo, onScreen } from './screens';
@@ -27,13 +27,6 @@ let saving = false;
 let settingUp = false; // the first dog of a new account
 let onAdded: ((dog: Dog) => void) | null = null; // set when a walk is waiting for the dog
 let onChange: () => void = () => {};
-
-function line(className: string, text: string): HTMLSpanElement {
-  const span = document.createElement('span');
-  span.className = className;
-  span.textContent = text;
-  return span;
-}
 
 /** "Beagle, 4 years old", with only the parts that are known. */
 function aboutDog({ breed, birthday }: Dog): string {
@@ -127,8 +120,7 @@ function open(dog: Dog | null, added: ((dog: Dog) => void) | null, isSetUp = fal
   byId('set-up-sign-out').hidden = !settingUp;
   byId('set-up-hint').hidden = !settingUp;
   byId('delete-dog').hidden = dog === null;
-  // A walk being logged may have unsaved photos of its own, so only a dog's own form clears them.
-  if (!added) discardDrafts();
+  discardDrafts('dog');
   opened += 1;
   setOriginal(null);
   photo = dog?.photo ?? null;

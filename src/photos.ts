@@ -5,19 +5,27 @@ import type { SupabaseClient } from '@supabase/supabase-js';
 import { supabase } from './supabase';
 import { currentAccount, newId } from './walks';
 
-const BUCKET = 'photos';
+/** Where a picture belongs. Pictures of places are stored apart, as those may be shared one day. */
+export type Album = 'walk' | 'dog' | 'place';
+
 const JOBS_KEY = 'pawprint.photo-jobs';
 const QUALITY = 0.82;
 
 interface Job {
   id: string;
   type: 'upload' | 'delete';
+  album?: Album; // missing on jobs from before places had pictures
 }
 
 const keyFor = (account: string | null) => (account ? `${JOBS_KEY}.${account}` : JOBS_KEY);
-const pathFor = (account: string, id: string) => `${account}/${id}.jpg`;
+/** The address of a place's picture leaves out whose it is. */
+function storedAt(account: string, id: string, album: Album = 'walk'): { bucket: string; path: string } {
+  return album === 'place'
+    ? { bucket: 'place-photos', path: `${id}.jpg` }
+    : { bucket: 'photos', path: `${account}/${id}.jpg` };
+}
 
-const drafts = new Map<string, Blob>(); // chosen in a form that hasn't been saved
+const drafts = new Map<string, { blob: Blob; album: Album }>(); // chosen in a form that hasn't been saved
 const ready = new Map<string, string>(); // addresses of pictures that can be shown right away
 const loading = new Map<string, Promise<string | null>>();
 
@@ -123,18 +131,18 @@ async function shrink(image: HTMLImageElement, longest: number, crop?: Crop): Pr
   );
 }
 
-function addDraft(blob: Blob): string {
+function addDraft(blob: Blob, album: Album): string {
   const id = newId();
-  drafts.set(id, blob);
+  drafts.set(id, { blob, album });
   ready.set(id, URL.createObjectURL(blob));
   return id;
 }
 
-/** Prepares a photo of a walk and returns its id. It is only kept once the form is saved. */
-export async function draftPhoto(file: File): Promise<string> {
+/** Prepares a photo and returns its id. It is only kept once the form is saved. */
+export async function draftPhoto(file: File, album: Album): Promise<string> {
   const image = await openPicture(file);
   try {
-    return addDraft(await shrink(image, 1280));
+    return addDraft(await shrink(image, 1280), album);
   } finally {
     closePicture(image);
   }
@@ -142,7 +150,7 @@ export async function draftPhoto(file: File): Promise<string> {
 
 /** The same for the chosen part of a dog's photo. */
 export async function draftDogPhoto(image: HTMLImageElement, crop: Crop): Promise<string> {
-  return addDraft(await shrink(image, 512, crop));
+  return addDraft(await shrink(image, 512, crop), 'dog');
 }
 
 function forget(id: string): void {
@@ -152,9 +160,9 @@ function forget(id: string): void {
   ready.delete(id);
 }
 
-/** Throws away new pictures from a form that was closed. Saved ones are left alone. */
-export function discardDrafts(): void {
-  [...drafts.keys()].forEach(forget);
+/** Throws away new pictures from a form that was closed. Saved ones, and other forms' ones, are left alone. */
+export function discardDrafts(from: Album): void {
+  [...drafts].filter(([, { album }]) => album === from).forEach(([id]) => forget(id));
 }
 
 /** Keeps the new pictures among these on this device, to be uploaded. */
@@ -162,17 +170,17 @@ export async function keepDrafts(ids: string[]): Promise<void> {
   const added = ids.filter((id) => drafts.has(id));
   if (added.length === 0) return;
   const account = currentAccount();
-  for (const id of added) await store('readwrite', (photos) => photos.put(drafts.get(id)!, id));
-  writeJobs(account, [...readJobs(account), ...added.map((id): Job => ({ id, type: 'upload' }))]);
+  for (const id of added) await store('readwrite', (photos) => photos.put(drafts.get(id)!.blob, id));
+  writeJobs(account, [...readJobs(account), ...added.map((id): Job => ({ id, type: 'upload', album: drafts.get(id)!.album }))]);
   added.forEach((id) => drafts.delete(id));
 }
 
 /** Deletes saved pictures here, and later from the account. */
-export function dropPhotos(ids: string[]): void {
+export function dropPhotos(ids: string[], album: Album = 'walk'): void {
   if (ids.length === 0) return;
   const account = currentAccount();
   const others = readJobs(account).filter((job) => !ids.includes(job.id));
-  const deletions = account ? ids.map((id): Job => ({ id, type: 'delete' })) : [];
+  const deletions = account ? ids.map((id): Job => ({ id, type: 'delete', album })) : [];
   writeJobs(account, [...others, ...deletions]);
   for (const id of ids) {
     forget(id);
@@ -182,13 +190,14 @@ export function dropPhotos(ids: string[]): void {
 
 // ---------- Showing ----------
 
-async function find(id: string): Promise<string | null> {
+async function find(id: string, album: Album): Promise<string | null> {
   const account = currentAccount();
   try {
     let blob = (await store('readonly', (photos) => photos.get(id))) as Blob | undefined;
     if (!blob) {
       if (!supabase || !account) return null;
-      const { data } = await supabase.storage.from(BUCKET).download(pathFor(account, id));
+      const { bucket, path } = storedAt(account, id, album);
+      const { data } = await supabase.storage.from(bucket).download(path);
       // Don't keep it if they signed out while it was loading.
       if (!data || currentAccount() !== account) return null;
       blob = data;
@@ -205,10 +214,10 @@ async function find(id: string): Promise<string | null> {
 }
 
 /** The address of a picture, or null if it isn't here and can't be downloaded now. */
-export async function photoAddress(id: string): Promise<string | null> {
+export async function photoAddress(id: string, album: Album = 'walk'): Promise<string | null> {
   const known = ready.get(id);
   if (known) return known;
-  const search = loading.get(id) ?? find(id).finally(() => loading.delete(id));
+  const search = loading.get(id) ?? find(id, album).finally(() => loading.delete(id));
   loading.set(id, search);
   return search;
 }
@@ -226,7 +235,7 @@ const observer = new IntersectionObserver(
 );
 
 /** Fills an element with a picture, which is only loaded when it is about to be seen. */
-export function showPhoto(holder: HTMLElement, id: string): void {
+export function showPhoto(holder: HTMLElement, id: string, album: Album = 'walk'): void {
   const image = document.createElement('img');
   image.alt = '';
   holder.append(image);
@@ -236,7 +245,7 @@ export function showPhoto(holder: HTMLElement, id: string): void {
     return;
   }
   waiting.set(holder, () => {
-    void photoAddress(id).then((address) => {
+    void photoAddress(id, album).then((address) => {
       if (address) image.src = address;
     });
   });
@@ -247,11 +256,11 @@ export function showPhoto(holder: HTMLElement, id: string): void {
 
 /** Uploads and deletes what is on the to-do list. Throws if something has to wait. */
 export async function syncPhotos(client: SupabaseClient, account: string): Promise<void> {
-  const bucket = client.storage.from(BUCKET);
   for (const job of readJobs(account).filter(({ type }) => type === 'upload')) {
     const blob = (await store('readonly', (photos) => photos.get(job.id))) as Blob | undefined;
     if (blob) {
-      const { error } = await bucket.upload(pathFor(account, job.id), blob, { contentType: 'image/jpeg' });
+      const { bucket, path } = storedAt(account, job.id, job.album);
+      const { error } = await client.storage.from(bucket).upload(path, blob, { contentType: 'image/jpeg' });
       // It is already there if the answer to an earlier upload got lost.
       const isThere = error && 'statusCode' in error && String(error.statusCode) === '409';
       if (error && !isThere) throw error;
@@ -260,10 +269,13 @@ export async function syncPhotos(client: SupabaseClient, account: string): Promi
   }
 
   const deletions = readJobs(account).filter(({ type }) => type === 'delete');
-  if (deletions.length === 0) return;
-  const { error } = await bucket.remove(deletions.map(({ id }) => pathFor(account, id)));
-  if (error) throw error;
-  deletions.forEach((job) => finishJob(account, job));
+  for (const wanted of new Set(deletions.map((job) => storedAt(account, job.id, job.album).bucket))) {
+    const jobs = deletions.filter((job) => storedAt(account, job.id, job.album).bucket === wanted);
+    const paths = jobs.map((job) => storedAt(account, job.id, job.album).path);
+    const { error } = await client.storage.from(wanted).remove(paths);
+    if (error) throw error;
+    jobs.forEach((job) => finishJob(account, job));
+  }
 }
 
 /** Moves photos added before signing in to the account. */

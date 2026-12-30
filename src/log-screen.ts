@@ -3,12 +3,14 @@ import { openCalendar } from './calendar';
 import { confirmDelete } from './confirm-delete';
 import { dateLabel, daysAgo, durationLabel, minutesAgo, shortDate, timeLabel, timeNow } from './dates';
 import { openNewDog } from './dog-screens';
-import { byId } from './dom';
+import { byId, fitText } from './dom';
 import { allDogs, loadDogs, type Dog } from './dogs';
-import { chosenPhotos, closePhotos, setPhotos, startPhotoField } from './photo-field';
+import { photoField } from './photo-field';
 import { dropPhotos, keepDrafts } from './photos';
+import { knownPlace, placeKey } from './place-details';
 import { currentPlace, setPlace, startPlaceField } from './place-field';
-import { goBack, goTo, onScreen } from './screens';
+import type { Place } from './places';
+import { currentScreen, goBack, goTo, onScreen, whenSettled } from './screens';
 import { openTimeSheet } from './time-sheet';
 import { hideToast, showToast } from './toast';
 import { addWalk, loadWalks, removeWalk, updateWalk, type Walk } from './walks';
@@ -33,6 +35,9 @@ let picked = new Set<string>(); // ids of the dogs that came
 let removeMap: () => void = () => {};
 let mapRequest = 0;
 let saving = false;
+let openedAt: Place | null = null; // the place whose page this was opened from
+let lookingAtPlace = false; // left the form open to look at the place
+let askAbout: (place: Place, onSkip: () => void) => void = () => {};
 let onChange: () => void = () => {};
 
 function renderDate(): void {
@@ -92,16 +97,12 @@ function clearError(): void {
   errorText.hidden = true;
 }
 
+const photoRow = photoField('shots', 'walk', showError);
+
 function pickDate(next: string): void {
   date = next;
   clearError();
   renderDate();
-}
-
-/** Makes the note box as tall as its text. */
-function fitNote(): void {
-  noteInput.style.height = 'auto';
-  noteInput.style.height = `${noteInput.scrollHeight}px`;
 }
 
 function changeMinutes(by: number): void {
@@ -136,10 +137,18 @@ async function showMap(): Promise<void> {
   }
 }
 
-function open(walk: Walk | null): void {
+/** A saved walk links to its place, as long as they have been there. */
+function renderPlaceLink(): void {
+  const place = currentPlace();
+  byId('see-place').hidden = editing === null || !place || !knownPlace(place);
+}
+
+function open(walk: Walk | null, at: Place | null): void {
   hideToast();
   clearError();
   editing = walk;
+  openedAt = currentScreen() === 'place' ? at : null;
+  lookingAtPlace = false;
   // A walk is usually logged just after it ends, so guess that it began half an hour ago.
   const start = minutesAgo(DEFAULT_MINUTES);
   date = walk?.date ?? start.date;
@@ -148,7 +157,7 @@ function open(walk: Walk | null): void {
   picked = new Set(walk ? walk.dogs : dogs.length === 1 ? [dogs[0].id] : []);
   minutesInput.value = String(walk?.minutes ?? DEFAULT_MINUTES);
   noteInput.value = walk?.note ?? '';
-  setPhotos(walk?.photos ?? []);
+  photoRow.set(walk?.photos ?? []);
   byId('log-title').textContent = walk ? 'Edit walk' : 'Log walk';
   byId('delete-walk').hidden = walk === null;
   renderDate();
@@ -156,16 +165,17 @@ function open(walk: Walk | null): void {
   renderDogPicks();
   goTo('log');
   byId('log-panel').scrollTop = 0;
-  fitNote(); // needs the screen to be visible
-  setPlace(walk?.place ?? null);
+  fitText(noteInput); // needs the screen to be visible
+  setPlace(walk ? (walk.place ?? null) : at);
 }
 
-export function openNewWalk(): void {
-  open(null);
+/** Opens the form for a new walk, at a place if it is opened from that place's page. */
+export function openNewWalk(at: Place | null = null): void {
+  open(null, at);
 }
 
 export function openWalk(walk: Walk): void {
-  open(walk);
+  open(walk, walk.place ?? null);
 }
 
 todayButton.addEventListener('click', () => pickDate(daysAgo(0)));
@@ -182,8 +192,28 @@ byId('add-first-dog').addEventListener('click', () => openNewDog((dog) => picked
 byId('less').addEventListener('click', () => changeMinutes(-5));
 byId('more').addEventListener('click', () => changeMinutes(5));
 minutesInput.addEventListener('input', clearError);
-noteInput.addEventListener('input', fitNote);
+noteInput.addEventListener('input', () => fitText(noteInput));
 byId('back').addEventListener('click', goBack);
+byId('place').addEventListener('input', renderPlaceLink);
+byId('see-place').addEventListener('click', () => {
+  const typed = currentPlace();
+  const place = typed && knownPlace(typed);
+  if (!place) return;
+  if (openedAt && placeKey(openedAt) === placeKey(place)) return goBack();
+  lookingAtPlace = true;
+  goTo('place', place);
+});
+
+/** Returns to where the form was opened, and shows a message there. */
+function leave(message: string, undo: (() => void) | null = null): void {
+  if (openedAt) goBack();
+  else goTo('walks');
+  const status = openedAt ? 'place-status' : 'walks-status';
+  whenSettled(() => {
+    onChange();
+    showToast(message, undo, status);
+  });
+}
 
 form.addEventListener('submit', async (event) => {
   event.preventDefault();
@@ -212,13 +242,16 @@ form.addEventListener('submit', async (event) => {
     return;
   }
 
-  const details = { date, time, minutes, note: noteInput.value.trim(), place: currentPlace(), dogs };
+  const typed = currentPlace();
+  const known = typed && knownPlace(typed);
+  const place = known ?? typed;
+  const details = { date, time, minutes, note: noteInput.value.trim(), place, dogs };
   const walk = editing;
   let photos: string[];
   let id: string;
   saving = true;
   try {
-    const chosen = await chosenPhotos();
+    const chosen = await photoRow.chosen();
     if (!chosen) return;
     photos = chosen;
     await keepDrafts(photos);
@@ -236,14 +269,20 @@ form.addEventListener('submit', async (event) => {
     saving = false;
   }
 
-  goTo('walks');
-  onChange();
   const undo = () => {
     removeWalk(id);
     dropPhotos(photos);
     onChange();
   };
-  showToast(walk ? 'Walk updated' : 'Walk logged', walk ? null : undo);
+  const message = walk ? 'Walk updated' : 'Walk logged';
+  if (!place || known) return leave(message, walk ? null : undo);
+
+  // The first walk at a place is the best time to say what it is like.
+  goTo('walks');
+  whenSettled(() => {
+    onChange();
+    askAbout(place, () => showToast(message, walk ? null : undo));
+  });
 });
 
 byId('delete-walk').addEventListener('click', () => {
@@ -255,27 +294,33 @@ byId('delete-walk').addEventListener('click', () => {
   confirmDelete('Delete this walk?', text, 'Delete walk', () => {
     removeWalk(walk.id);
     dropPhotos(walk.photos ?? []);
-    goTo('walks');
-    onChange();
-    showToast('Walk deleted');
+    leave('Walk deleted');
   });
 });
 
-/** Sets up the screen. The listener runs after a walk is added, changed or deleted here. */
-export function startLogScreen(listener: () => void): void {
+/**
+ * Sets up the screen. The listener runs after a walk is added, changed or deleted here, and
+ * the question is asked after the first walk at a place.
+ */
+export function startLogScreen(listener: () => void, question: typeof askAbout): void {
   onChange = listener;
-  startPhotoField(showError);
+  askAbout = question;
   // Search for places near the last one that has a position.
   startPlaceField(
     () => loadWalks().find((walk) => walk.place?.lat !== undefined)?.place ?? null,
-    () => void showMap(),
+    () => {
+      renderPlaceLink();
+      void showMap();
+    },
   );
   onScreen((screen, previous) => {
     if (previous === 'log') hideMap();
-    if (screen === 'walks') closePhotos();
-    if (screen === 'log' && previous === 'dog') {
+    // Looking at the place, or adding a dog, comes back to this form. Anything else closes it.
+    if (screen === 'walks' || (screen === 'place' && !lookingAtPlace)) photoRow.close();
+    if (screen === 'log' && (previous === 'dog' || previous === 'place')) {
       renderDogPicks();
       void showMap();
     }
+    if (screen === 'log' && previous === 'place') lookingAtPlace = false;
   });
 }

@@ -1,27 +1,16 @@
 import { avatar } from './avatar';
-import { dateLabel, dayLetter, daysAgo, durationLabel, timeLabel } from './dates';
-import { byId } from './dom';
+import { dayLetter, daysAgo, durationLabel } from './dates';
+import { byId, line } from './dom';
 import { allDogs, dogNames, loadDogs, type Dog } from './dogs';
 import { openWalk, openNewWalk } from './log-screen';
 import { showPhoto } from './photos';
 import { isWaiting } from './sync';
+import { whenLabel } from './walk-words';
 import { loadWalks, type Walk } from './walks';
 
 const DAYS = 7;
 const BAR_MAX = 60; // px, for the day with the most minutes
 const BAR_MIN = 12;
-
-/** "Today, 6:30 PM", or just "Today" for a walk with no start time. */
-export function whenLabel(walk: Walk): string {
-  return walk.time ? `${dateLabel(walk.date)}, ${timeLabel(walk.time)}` : dateLabel(walk.date);
-}
-
-function line(className: string, text: string): HTMLSpanElement {
-  const span = document.createElement('span');
-  span.className = className;
-  span.textContent = text;
-  return span;
-}
 
 function walkItem(walk: Walk, everyDog: Dog[]): HTMLLIElement {
   const item = document.createElement('li');
@@ -119,4 +108,4 @@ export function renderWalks(): void {
   renderWeek(walks);
 }
 
-byId('new-walk').addEventListener('click', openNewWalk);
+byId('new-walk').addEventListener('click', () => openNewWalk());

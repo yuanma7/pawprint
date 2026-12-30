@@ -15,7 +15,7 @@ export function hideToast(): void {
 export function showToast(
   message: string,
   onUndo: (() => void) | null = null,
-  place: 'walks-status' | 'dogs-status' = 'walks-status',
+  place: 'walks-status' | 'dogs-status' | 'place-status' = 'walks-status',
 ): void {
   hideToast();
   byId(place).append(byId('toast'));
