@@ -99,7 +99,8 @@ async function syncOnce(account: string): Promise<void> {
   const stored = readStored(account);
   const deletedIds = new Set(stored.filter((walk) => walk.deleted).map((walk) => walk.id));
   const added = stored.filter((walk) => !walk.synced && !walk.deleted);
-  const addedIds = new Set(added.map((walk) => walk.id));
+  // What was sent for each walk, to notice if it is edited again before the upload finishes.
+  const sent = new Map(added.map((walk) => [walk.id, JSON.stringify(walk)]));
 
   if (deletedIds.size > 0) {
     const { error } = await supabase.from('walks').delete().in('id', [...deletedIds]);
@@ -112,9 +113,9 @@ async function syncOnce(account: string): Promise<void> {
   const rows = await fetchAll(supabase);
   if (currentAccount() !== account) return;
 
-  // Read again, as walks may have been added or deleted here during the requests above.
+  // Read again, as walks may have been added, edited or deleted here during the requests above.
   const pending = readStored(account).filter((walk) =>
-    walk.deleted ? !deletedIds.has(walk.id) : !walk.synced && !addedIds.has(walk.id),
+    walk.deleted ? !deletedIds.has(walk.id) : !walk.synced && sent.get(walk.id) !== JSON.stringify(walk),
   );
   const pendingIds = new Set(pending.map((walk) => walk.id));
   const fromDatabase = rows.filter((row) => !pendingIds.has(row.id)).map(fromRow);

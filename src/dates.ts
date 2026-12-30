@@ -17,15 +17,33 @@ export function daysAgo(days: number): string {
   return toKey(date);
 }
 
-/** The most recent Sunday, which is today on a Sunday. */
-export function startOfWeek(): string {
-  return daysAgo(new Date().getDay());
+/** 0 on a Monday, up to 6 on a Sunday. */
+export function daysSinceMonday(): number {
+  return (new Date().getDay() + 6) % 7;
 }
 
-/** The time now, as "HH:MM" on a 24-hour clock. */
+/** The date and time some minutes ago, with the time rounded down to 5 minutes. */
+export function minutesAgo(minutes: number): { date: string; time: string } {
+  const then = new Date(Date.now() - minutes * 60_000);
+  then.setMinutes(Math.floor(then.getMinutes() / 5) * 5);
+  return { date: toKey(then), time: toTime(then) };
+}
+
+/** 75 becomes "1 h 15 min" */
+export function durationLabel(minutes: number): string {
+  const hours = Math.floor(minutes / 60);
+  const rest = minutes % 60;
+  if (hours === 0) return `${rest} min`;
+  return rest === 0 ? `${hours} h` : `${hours} h ${rest} min`;
+}
+
+/** "HH:MM" on a 24-hour clock */
+function toTime(date: Date): string {
+  return `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+}
+
 export function timeNow(): string {
-  const now = new Date();
-  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+  return toTime(new Date());
 }
 
 /** "18:30" becomes "6:30 PM" */

@@ -1,6 +1,9 @@
-import { closeOnBackdrop, byId } from './dom';
-import { linkFailed, openedFromLink, supabase } from './supabase';
+import { isAuthError, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
+import { byId } from './dom';
+import { goTo, setTabs } from './screens';
+import { linkFailed, openedFromLink, resettingPassword, supabase } from './supabase';
 import { sync } from './sync';
+import { showToast } from './toast';
 import { adoptLocalWalks, forgetAccount, hasLocalWalks, useAccount, waitingCount } from './walks';
 
 interface Account {
@@ -11,16 +14,50 @@ interface Account {
 // Kept apart from Supabase's own session, which can't be renewed without a signal.
 // That way the app still opens on a walk with no reception.
 const ACCOUNT_KEY = 'pawprint.account';
+const MIN_PASSWORD = 8;
+const EXPIRED = 'That link has expired or was already used. Try signing in, or ask for a new one.';
+
+type Mode = 'sign-in' | 'create' | 'forgot' | 'sent' | 'new-password';
+
+const SCREENS: Record<Mode, { title: string; text: string; submit: string; other: string }> = {
+  'sign-in': {
+    title: 'Sign in',
+    text: 'Keep every walk safe, and see them on all your devices.',
+    submit: 'Sign in',
+    other: 'Create account',
+  },
+  create: {
+    title: 'Create account',
+    text: 'Keep every walk safe, and see them on all your devices.',
+    submit: 'Create account',
+    other: 'I have an account',
+  },
+  forgot: {
+    title: 'Reset your password',
+    text: "We'll email you a link to choose a new one.",
+    submit: 'Send link',
+    other: 'Back to sign in',
+  },
+  sent: { title: 'Check your email', text: '', submit: 'Send again', other: 'Back to sign in' },
+  'new-password': {
+    title: 'Choose a new password',
+    text: "You'll use it the next time you sign in.",
+    submit: 'Save password',
+    other: 'Not now',
+  },
+};
 
 const signInForm = byId<HTMLFormElement>('sign-in-form');
 const emailInput = byId<HTMLInputElement>('email');
 const signInError = byId('sign-in-error');
-const sendButton = byId<HTMLButtonElement>('send-link');
-const accountSheet = byId<HTMLDialogElement>('account-sheet');
+const passwordInput = byId<HTMLInputElement>('password');
+const submitButton = byId<HTMLButtonElement>('auth-submit');
 const signOutButton = byId<HTMLButtonElement>('sign-out');
 
 let account: Account | null = null;
-let sentTo = '';
+let mode: Mode = resettingPassword ? 'new-password' : 'sign-in';
+let sent: { to: string; kind: 'signup' | 'recovery' } | null = null;
+let busy = ''; // what the main button says while waiting for Supabase
 let onChange: () => void = () => {};
 
 function readAccount(): Account | null {
@@ -33,17 +70,36 @@ function readAccount(): Account | null {
 }
 
 function render(): void {
-  const needsSignIn = supabase !== null && account === null;
-  byId('sign-in').hidden = !needsSignIn;
-  byId('home').hidden = needsSignIn;
-  byId('open-account').hidden = account === null;
+  const showSignIn = supabase !== null && (account === null || mode === 'new-password');
+  byId('sign-in').hidden = !showSignIn;
+  byId('home').hidden = showSignIn;
+  setTabs(account !== null);
 
-  byId('ask-email').hidden = sentTo !== '';
-  byId('email-sent').hidden = sentTo === '';
-  byId('sent-to').textContent = sentTo;
-  byId('change-email').hidden = sentTo === '';
-  byId('adopt-note').hidden = !needsSignIn || !hasLocalWalks();
-  sendButton.textContent = sentTo ? 'Send again' : 'Send me a link';
+  const { title, text, submit, other } = SCREENS[mode];
+  const hasPassword = mode === 'sign-in' || mode === 'create' || mode === 'new-password';
+  byId('auth-title').textContent = title;
+  byId('auth-text').textContent =
+    mode === 'sent' && sent
+      ? `We sent a link to ${sent.to}. Open it ${sent.kind === 'signup' ? 'to finish creating your account' : 'to choose a new password'}. If it doesn't arrive in a few minutes, look in your spam folder.`
+      : text;
+  byId('adopt-note').hidden = !(mode === 'sign-in' || mode === 'create') || !hasLocalWalks();
+  byId('email-field').hidden = mode === 'sent' || mode === 'new-password';
+  byId('password-field').hidden = !hasPassword;
+  byId('password-label').textContent = mode === 'new-password' ? 'New password' : 'Password';
+  passwordInput.autocomplete = mode === 'sign-in' ? 'current-password' : 'new-password';
+  passwordInput.placeholder = mode === 'sign-in' ? 'Your password' : `At least ${MIN_PASSWORD} characters`;
+  byId('forgot-password').hidden = mode !== 'sign-in';
+  submitButton.textContent = busy || submit;
+  submitButton.disabled = busy !== '';
+  byId('auth-other').textContent = other;
+}
+
+function setMode(next: Mode): void {
+  mode = next;
+  passwordInput.value = '';
+  showSignInError('');
+  render();
+  byId('auth-title').focus();
 }
 
 function setAccount(next: Account | null): void {
@@ -52,10 +108,10 @@ function setAccount(next: Account | null): void {
   if (next) {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(next));
     adoptLocalWalks(next.id);
-    sentTo = '';
+    passwordInput.value = '';
   } else {
     localStorage.removeItem(ACCOUNT_KEY);
-    accountSheet.close();
+    goTo('walks');
   }
   render();
   onChange();
@@ -66,50 +122,121 @@ function showSignInError(message: string): void {
   signInError.hidden = message === '';
 }
 
-async function sendLink(email: string): Promise<void> {
-  if (!supabase) return;
-  showSignInError('');
-  sendButton.disabled = true;
-  sendButton.textContent = 'Sending…';
-  const { error } = await supabase.auth.signInWithOtp({
-    email,
-    options: { emailRedirectTo: location.origin + location.pathname },
-  });
-  sendButton.disabled = false;
-
-  if (!error) sentTo = email;
-  render();
-  if (!error) {
-    byId('sent-title').focus();
-  } else if (error.status === 429) {
-    showSignInError('Too many links requested. Wait a few minutes, then try again.');
-  } else if (!error.status) {
-    showSignInError("Couldn't connect. Check your signal and try again.");
-  } else {
-    console.error('Could not send the sign-in link', error);
-    showSignInError("The link couldn't be sent. Check the email address and try again.");
+function explain(error: AuthError): string {
+  if (error.status === 429) return 'Too many emails requested. Wait a while, then try again.';
+  if (!error.status) return "Couldn't connect. Check your signal and try again.";
+  switch (error.code) {
+    case 'invalid_credentials':
+      return "That email and password don't match. Try again, or reset your password.";
+    case 'weak_password':
+      return 'That password is too easy to guess. Try a longer one.';
+    case 'same_password':
+      return "That's already your password. Choose a different one.";
+    default:
+      console.error('Sign-in problem', error);
+      return 'Something went wrong. Check your details and try again.';
   }
 }
 
-signInForm.addEventListener('submit', (event) => {
-  event.preventDefault();
-  const email = emailInput.value.trim();
-  if (!sentTo && (!email || !emailInput.checkValidity())) {
-    showSignInError('Enter your email address, like name@example.com.');
-    emailInput.focus();
+/** Sends the email again, or for the first time when resetting a password. */
+async function sendEmail(client: SupabaseClient, to: string, kind: 'signup' | 'recovery'): Promise<void> {
+  const redirect = location.origin + location.pathname;
+  const { error } =
+    kind === 'signup'
+      ? await client.auth.resend({ type: 'signup', email: to, options: { emailRedirectTo: redirect } })
+      : await client.auth.resetPasswordForEmail(to, { redirectTo: redirect });
+  if (error) throw error;
+  sent = { to, kind };
+  setMode('sent');
+}
+
+async function createAccount(client: SupabaseClient, email: string, password: string): Promise<void> {
+  const { data, error } = await client.auth.signUp({
+    email,
+    password,
+    options: { emailRedirectTo: location.origin + location.pathname },
+  });
+  // With email confirmation on, Supabase reports an existing account as a user with no identities.
+  if (error?.code === 'user_already_exists' || data.user?.identities?.length === 0) {
+    setMode('sign-in');
+    showSignInError('You already have an account. Sign in, or tap “Forgot password?” to set a new password.');
     return;
   }
-  void sendLink(sentTo || email);
-});
+  if (error) throw error;
+  if (data.session) return; // confirmation is off, so they are signed in already
+  sent = { to: email, kind: 'signup' };
+  setMode('sent');
+}
 
-byId('change-email').addEventListener('click', () => {
-  sentTo = '';
+async function signIn(client: SupabaseClient, email: string, password: string): Promise<void> {
+  const { error } = await client.auth.signInWithPassword({ email, password });
+  if (error?.code === 'email_not_confirmed') {
+    sent = { to: email, kind: 'signup' };
+    setMode('sent');
+    return;
+  }
+  if (error) throw error;
+}
+
+async function savePassword(client: SupabaseClient, password: string): Promise<void> {
+  const { error } = await client.auth.updateUser({ password });
+  if (error) throw error;
+  setMode('sign-in'); // for the next time they sign out
+  showToast('Password saved');
+}
+
+/** Checks the form, and says what is wrong if it can't be sent. */
+function isReady(email: string, password: string): boolean {
+  if (mode === 'sent') return true;
+  if (mode !== 'new-password' && (!email || !emailInput.checkValidity())) {
+    showSignInError('Enter your email address, like name@example.com.');
+    emailInput.focus();
+    return false;
+  }
+  if (mode === 'forgot') return true;
+  if (!password) {
+    showSignInError('Enter your password.');
+  } else if (mode !== 'sign-in' && password.length < MIN_PASSWORD) {
+    showSignInError(`Use at least ${MIN_PASSWORD} characters for your password.`);
+  } else {
+    return true;
+  }
+  passwordInput.focus();
+  return false;
+}
+
+signInForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = emailInput.value.trim();
+  const password = passwordInput.value;
+  if (!supabase || busy || !isReady(email, password)) return;
+
   showSignInError('');
+  busy = 'One moment…';
   render();
-  emailInput.focus();
+  try {
+    if (mode === 'sign-in') await signIn(supabase, email, password);
+    else if (mode === 'create') await createAccount(supabase, email, password);
+    else if (mode === 'forgot') await sendEmail(supabase, email, 'recovery');
+    else if (mode === 'new-password') await savePassword(supabase, password);
+    else if (sent) await sendEmail(supabase, sent.to, sent.kind);
+  } catch (error) {
+    if (!isAuthError(error)) throw error;
+    showSignInError(explain(error));
+  } finally {
+    busy = '';
+    render();
+  }
 });
 
-byId('open-account').addEventListener('click', () => {
+byId('forgot-password').addEventListener('click', () => {
+  if (!busy) setMode('forgot');
+});
+byId('auth-other').addEventListener('click', () => {
+  if (!busy) setMode(mode === 'sign-in' ? 'create' : 'sign-in');
+});
+
+export function renderAccount(): void {
   if (!account) return;
   const waiting = waitingCount(account.id);
   byId('account-email').textContent = account.email;
@@ -118,11 +245,7 @@ byId('open-account').addEventListener('click', () => {
     waiting === 1
       ? "1 walk hasn't uploaded yet. If you sign out now, it stays on this device until you sign in again."
       : `${waiting} walks haven't uploaded yet. If you sign out now, they stay on this device until you sign in again.`;
-  accountSheet.showModal();
-});
-
-byId('close-account').addEventListener('click', () => accountSheet.close());
-closeOnBackdrop(accountSheet);
+}
 
 signOutButton.addEventListener('click', async () => {
   if (!supabase || !account) return;
@@ -144,14 +267,11 @@ export function startAccount(listener: () => void): void {
 
   account = readAccount();
   useAccount(account?.id ?? null);
+  if (openedFromLink && !account) busy = 'Signing you in…';
   render();
   if (linkFailed && !account) {
-    showSignInError('That link has expired or was already used. Send yourself a new one.');
+    showSignInError(EXPIRED);
     history.replaceState(null, '', location.pathname + location.search);
-  }
-  if (openedFromLink && !account) {
-    sendButton.disabled = true;
-    sendButton.textContent = 'Signing you in…';
   }
 
   supabase.auth.onAuthStateChange((event, session) => {
@@ -159,15 +279,20 @@ export function startAccount(listener: () => void): void {
     setTimeout(() => {
       if (session?.user) {
         const { id, email = '' } = session.user;
+        if (openedFromLink && busy) {
+          busy = '';
+          render();
+        }
         if (account?.id !== id || account.email !== email) setAccount({ id, email });
         void sync();
       } else if (event === 'SIGNED_OUT' && account) {
         setAccount(null);
       }
-      if (event === 'INITIAL_SESSION' && !account) {
-        sendButton.disabled = false;
-        render();
-        if (openedFromLink) showSignInError("That link didn't work. Send yourself a new one.");
+      // Only after a link: otherwise this could wipe a password that is being typed.
+      if (event === 'INITIAL_SESSION' && !account && openedFromLink) {
+        busy = '';
+        setMode('sign-in');
+        showSignInError("That link didn't work. Try signing in, or ask for a new one.");
       }
     }, 0);
   });

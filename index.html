@@ -41,58 +41,150 @@
           stroke-linecap="round"
         />
       </symbol>
+      <symbol id="icon-paw" viewBox="0 0 32 32">
+        <ellipse cx="5.5" cy="14" rx="3" ry="4.2" transform="rotate(-24 5.5 14)" />
+        <ellipse cx="12" cy="7.5" rx="3.2" ry="4.7" transform="rotate(-7 12 7.5)" />
+        <ellipse cx="20" cy="7.5" rx="3.2" ry="4.7" transform="rotate(7 20 7.5)" />
+        <ellipse cx="26.5" cy="14" rx="3" ry="4.2" transform="rotate(24 26.5 14)" />
+        <path
+          d="M16 14.5c-4.6 0-9 5.2-9 9.6 0 3 2.2 4.4 4.6 4.4 1.8 0 2.8-.8 4.4-.8s2.6.8 4.4.8c2.4 0 4.6-1.4 4.6-4.4 0-4.4-4.4-9.6-9-9.6z"
+        />
+      </symbol>
+      <symbol id="icon-person" viewBox="0 0 24 24">
+        <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM3.5 21c.8-4 4.2-6 8.5-6s7.7 2 8.5 6" />
+      </symbol>
     </svg>
 
     <main id="sign-in" class="app" hidden>
       <header class="header">
         <h1>Pawprint</h1>
-        <svg class="dog" aria-hidden="true" width="132" height="104"><use href="#dog" /></svg>
+        <svg class="dog" aria-hidden="true"><use href="#dog" /></svg>
       </header>
-      <svg class="paws" aria-hidden="true" width="132" height="24"><use href="#paws" /></svg>
+      <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
 
       <div class="panel">
-        <form id="sign-in-form" class="sign-in-form" aria-label="Sign in" novalidate>
-          <div id="ask-email" class="sign-in-step">
-            <h2>Sign in</h2>
-            <p>Keep every walk safe, and see them on all your devices. No password needed.</p>
-            <p id="adopt-note" hidden>Walks already on this device will be added to your account.</p>
-            <div class="field">
-              <label class="label" for="email">Email</label>
-              <input
-                id="email"
-                class="text-input"
-                type="email"
-                autocomplete="email"
-                placeholder="name@example.com"
-                required
-              />
-            </div>
+        <form id="sign-in-form" class="fields sign-in-form" aria-labelledby="auth-title" novalidate>
+          <h2 id="auth-title" tabindex="-1"></h2>
+          <p id="auth-text"></p>
+          <p id="adopt-note" hidden>Walks already on this device will be added to your account.</p>
+          <div id="email-field" class="field">
+            <label class="label" for="email">Email</label>
+            <input
+              id="email"
+              class="text-input"
+              type="email"
+              autocomplete="username"
+              autocapitalize="none"
+              placeholder="you@example.com"
+              required
+            />
           </div>
-          <div id="email-sent" class="sign-in-step" hidden>
-            <h2 id="sent-title" tabindex="-1">Check your email</h2>
-            <p>We sent a sign-in link to <strong id="sent-to"></strong>. Open it on this device.</p>
-            <p>Nothing there after a few minutes? Look in your spam folder.</p>
+          <div id="password-field" class="field">
+            <label id="password-label" class="label" for="password">Password</label>
+            <input id="password" class="text-input" type="password" />
           </div>
+          <button type="button" id="forgot-password" class="text-button">Forgot password?</button>
         </form>
       </div>
 
       <div class="actions">
         <p id="sign-in-error" class="error" role="alert" hidden></p>
-        <button type="submit" id="send-link" form="sign-in-form" class="submit">Send me a link</button>
-        <button type="button" id="change-email" class="secondary" hidden>Use a different email</button>
+        <button type="submit" id="auth-submit" form="sign-in-form" class="submit"></button>
+        <button type="button" id="auth-other" class="secondary"></button>
       </div>
     </main>
 
-    <main id="home" class="app" hidden>
-      <header class="header">
-        <h1>Pawprint</h1>
-        <svg class="dog" aria-hidden="true" width="132" height="104"><use href="#dog" /></svg>
-      </header>
-      <svg class="paws" aria-hidden="true" width="132" height="24"><use href="#paws" /></svg>
-      <button type="button" id="open-account" class="open-account" aria-label="Your account" hidden></button>
+    <div id="home" class="app" hidden>
+      <div id="screen-walks" class="screen">
+        <header class="header">
+          <h1 tabindex="-1">Pawprint</h1>
+          <svg class="dog" aria-hidden="true"><use href="#dog" /></svg>
+        </header>
+        <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
+        <main class="panel">
+          <section class="week" aria-labelledby="week-title">
+            <div>
+              <h2 id="week-title">This week</h2>
+              <p id="week-total" class="week-total"></p>
+              <p id="week-count" class="week-count"></p>
+            </div>
+            <div id="week-chart" class="week-chart" role="img"></div>
+          </section>
+          <section class="past" aria-labelledby="past-title">
+            <h2 id="past-title">Past walks</h2>
+            <p id="waiting" class="waiting" role="status" hidden>Saved on this device. Will upload when there's a connection.</p>
+            <ul id="walks" class="walks"></ul>
+            <div id="empty" class="empty" hidden>
+              <svg
+                aria-hidden="true"
+                width="150"
+                height="138"
+                viewBox="0 0 150 138"
+                fill="none"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+              >
+                <rect x="62" y="4" width="26" height="34" rx="8" fill="#2B1B0E" />
+                <path d="M75 34C40 44 30 104 62 110C92 115 104 62 77 36" stroke="#C77700" stroke-width="8" />
+                <path d="M74 34C58 52 52 84 70 88C88 91 92 58 76 36" stroke="#C77700" stroke-width="8" />
+                <path d="M78 34C108 42 116 70 114 98" stroke="#C77700" stroke-width="8" />
+                <path d="M75 26v10c0 8 12 8 12 0" stroke="#2B1B0E" stroke-width="6" />
+                <circle cx="114" cy="105" r="6" stroke="#2B1B0E" stroke-width="4" />
+                <path d="M114 112v6m0 0c-7 0-8 14 0 14s8-9 5-12" stroke="#2B1B0E" stroke-width="4.5" />
+              </svg>
+              <p class="empty-title">No walks logged yet</p>
+              <p class="empty-text">Your first walk will show up here.</p>
+            </div>
+          </section>
+        </main>
+        <div class="actions">
+          <div role="status">
+            <div id="toast" class="toast" hidden>
+              <span id="toast-text"></span>
+              <button type="button" id="undo">Undo</button>
+            </div>
+          </div>
+          <button type="button" id="new-walk" class="submit">Log walk</button>
+        </div>
+      </div>
 
-      <div class="panel">
-        <form id="walk-form" class="walk-form" aria-label="Log a walk" novalidate>
+      <div id="screen-account" class="screen" hidden>
+        <header class="header">
+          <h1 tabindex="-1">Account</h1>
+          <svg class="dog" aria-hidden="true"><use href="#dog" /></svg>
+        </header>
+        <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
+        <main class="panel">
+          <div class="account-card">
+            <span class="account-icon">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-person" /></svg>
+            </span>
+            <div>
+              <h2>Signed in as</h2>
+              <p id="account-email"></p>
+            </div>
+          </div>
+          <p id="account-waiting" class="account-waiting" hidden></p>
+        </main>
+        <div class="actions">
+          <button type="button" id="sign-out" class="submit">Sign out</button>
+        </div>
+      </div>
+
+      <form id="screen-log" class="screen" aria-labelledby="log-title" novalidate hidden>
+        <header class="header form-header">
+          <button type="button" id="back" aria-label="Back">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7l-7 7 7 7" /></svg>
+          </button>
+          <h1 id="log-title" tabindex="-1">Log walk</h1>
+          <button type="button" id="delete-walk" aria-haspopup="dialog" hidden>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
+            </svg>
+            Delete
+          </button>
+        </header>
+        <main id="log-panel" class="panel fields">
           <div class="field">
             <span id="date-label" class="label">Date</span>
             <div class="days" role="group" aria-labelledby="date-label">
@@ -101,7 +193,7 @@
               <button type="button" id="other-day" aria-haspopup="dialog">Other day</button>
             </div>
           </div>
-          <div class="field">
+          <div class="field time-field">
             <label class="label" for="start-time">Start time</label>
             <input id="start-time" class="text-input" type="time" />
           </div>
@@ -118,10 +210,10 @@
             </div>
           </div>
           <div class="field">
-            <label class="label" for="place">Where? (optional)</label>
+            <label class="label" for="place">Place (optional)</label>
             <input
               id="place"
-              class="text-input"
+              class="text-input place-input"
               type="text"
               role="combobox"
               aria-autocomplete="list"
@@ -130,7 +222,7 @@
               maxlength="120"
               autocomplete="off"
               enterkeyhint="done"
-              placeholder="Park, beach, cafe…"
+              placeholder="Search for a place"
             />
             <ul id="place-options" class="place-options" role="listbox" aria-label="Places" hidden></ul>
             <p id="place-credit" class="place-hint" hidden>
@@ -138,6 +230,7 @@
               <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
             </p>
             <p id="place-address" class="place-hint" hidden></p>
+            <div id="place-map" class="place-map" hidden></div>
             <p id="place-message" class="place-hint" role="status" hidden></p>
           </div>
           <div class="field">
@@ -151,48 +244,24 @@
               placeholder="How did it go?"
             ></textarea>
           </div>
-        </form>
-
-        <section class="past" aria-labelledby="past-title">
-          <h2 id="past-title" tabindex="-1">Past walks</h2>
-          <p id="week-total" class="week-total" hidden></p>
-          <p id="waiting" class="waiting" role="status" hidden>Saved on this device. Will upload when there's a connection.</p>
-          <ul id="walks" class="walks"></ul>
-          <div id="empty" class="empty" hidden>
-            <svg
-              aria-hidden="true"
-              width="150"
-              height="138"
-              viewBox="0 0 150 138"
-              fill="none"
-              stroke-linecap="round"
-              stroke-linejoin="round"
-            >
-              <rect x="62" y="4" width="26" height="34" rx="8" fill="#2B1B0E" />
-              <path d="M75 34C40 44 30 104 62 110C92 115 104 62 77 36" stroke="#C77700" stroke-width="8" />
-              <path d="M74 34C58 52 52 84 70 88C88 91 92 58 76 36" stroke="#C77700" stroke-width="8" />
-              <path d="M78 34C108 42 116 70 114 98" stroke="#C77700" stroke-width="8" />
-              <path d="M75 26v10c0 8 12 8 12 0" stroke="#2B1B0E" stroke-width="6" />
-              <circle cx="114" cy="105" r="6" stroke="#2B1B0E" stroke-width="4" />
-              <path d="M114 112v6m0 0c-7 0-8 14 0 14s8-9 5-12" stroke="#2B1B0E" stroke-width="4.5" />
-            </svg>
-            <p class="empty-title">No walks logged yet</p>
-            <p class="empty-text">Your first walk will show up here.</p>
-          </div>
-        </section>
-      </div>
-
-      <div class="actions">
-        <div role="status">
-          <p id="error" class="error" hidden></p>
-          <div id="logged" class="logged" hidden>
-            <span>Walk logged</span>
-            <button type="button" id="undo">Undo</button>
-          </div>
+        </main>
+        <div class="actions">
+          <p id="error" class="error" role="alert" hidden></p>
+          <button type="submit" class="submit">Save</button>
         </div>
-        <button type="submit" form="walk-form" class="submit">Log walk</button>
-      </div>
-    </main>
+      </form>
+
+      <nav id="tabs" class="tabs" aria-label="Main" hidden>
+        <button type="button" id="tab-walks">
+          <span><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><use href="#icon-paw" /></svg></span>
+          Walks
+        </button>
+        <button type="button" id="tab-account">
+          <span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-person" /></svg></span>
+          Account
+        </button>
+      </nav>
+    </div>
 
     <dialog id="calendar" class="sheet" aria-label="Choose a walk date">
       <div class="sheet-body">
@@ -214,26 +283,12 @@
       </div>
     </dialog>
 
-    <dialog id="walk-sheet" class="sheet" aria-labelledby="walk-title">
+    <dialog id="delete-sheet" class="sheet" aria-labelledby="delete-title">
       <div class="sheet-body">
-        <h2 id="walk-title"></h2>
-        <p id="walk-minutes" class="sheet-text"></p>
-        <p id="walk-place" class="sheet-text walk-sheet-place"></p>
-        <p id="walk-address" class="sheet-text"></p>
-        <div id="walk-map" class="walk-map" hidden></div>
-        <p id="walk-note" class="sheet-text"></p>
-        <button type="button" id="delete-walk" class="submit">Delete walk</button>
-        <button type="button" id="keep-walk" class="secondary">Keep it</button>
-      </div>
-    </dialog>
-
-    <dialog id="account-sheet" class="sheet" aria-labelledby="account-title">
-      <div class="sheet-body">
-        <h2 id="account-title">Your account</h2>
-        <p id="account-email" class="sheet-text"></p>
-        <p id="account-waiting" class="sheet-text" hidden></p>
-        <button type="button" id="sign-out" class="submit">Sign out</button>
-        <button type="button" id="close-account" class="secondary">Close</button>
+        <h2 id="delete-title">Delete this walk?</h2>
+        <p id="delete-text" class="sheet-text"></p>
+        <button type="button" id="confirm-delete" class="submit">Delete walk</button>
+        <button type="button" id="cancel-delete" class="secondary">Cancel</button>
       </div>
     </dialog>
     <script type="module" src="/src/main.ts"></script>

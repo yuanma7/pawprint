@@ -88,6 +88,12 @@ export function addWalk(walk: Pick<Walk, 'date' | 'time' | 'minutes' | 'note' | 
   return added;
 }
 
+/** Saves changes to a walk, and marks it to be uploaded again. */
+export function updateWalk(walk: Walk): void {
+  const others = readStored(accountId).filter((other) => other.id !== walk.id);
+  writeStored(accountId, [...others, { ...walk, synced: false }]);
+}
+
 export function removeWalk(id: string): void {
   const walks = readStored(accountId);
   writeStored(
