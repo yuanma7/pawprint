@@ -221,6 +221,13 @@ h2 {
   font-size: 17px;
 }
 
+/* Safari centers the time and lets the box grow too wide without these. */
+input[type='time'] {
+  min-width: 0;
+  appearance: none;
+  text-align: left;
+}
+
 .note-input {
   display: block;
   min-height: 56px;

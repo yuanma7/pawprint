@@ -7,6 +7,7 @@ const RETRY_MS = 30_000;
 interface WalkRow {
   id: string;
   date: string;
+  start_time: string | null; // HH:MM:SS
   minutes: number;
   note: string;
   created_at: string;
@@ -32,7 +33,7 @@ async function fetchAll(client: NonNullable<typeof supabase>): Promise<WalkRow[]
   for (;;) {
     const { data, error } = await client
       .from('walks')
-      .select('id, date, minutes, note, created_at')
+      .select('id, date, start_time, minutes, note, created_at')
       .retry(false) // the library's own retries would hide a lost signal for several seconds
       .order('id')
       .range(rows.length, rows.length + PAGE_SIZE - 1);
@@ -61,9 +62,10 @@ async function syncOnce(account: string): Promise<void> {
   }
   if (added.length > 0) {
     const { error } = await supabase.from('walks').upsert(
-      added.map(({ id, date, minutes, note, createdAt }) => ({
+      added.map(({ id, date, time, minutes, note, createdAt }) => ({
         id,
         date,
+        start_time: time ?? null,
         minutes,
         note,
         created_at: new Date(createdAt).toISOString(),
@@ -81,7 +83,12 @@ async function syncOnce(account: string): Promise<void> {
   const pendingIds = new Set(pending.map((walk) => walk.id));
   const fromDatabase: Walk[] = rows
     .filter((row) => !pendingIds.has(row.id))
-    .map(({ created_at, ...row }) => ({ ...row, createdAt: Date.parse(created_at), synced: true }));
+    .map(({ created_at, start_time, ...row }) => ({
+      ...row,
+      time: start_time?.slice(0, 5) ?? null,
+      createdAt: Date.parse(created_at),
+      synced: true,
+    }));
   writeStored(account, [...pending, ...fromDatabase]);
 }
 

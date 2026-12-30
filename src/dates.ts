@@ -22,6 +22,21 @@ export function startOfWeek(): string {
   return daysAgo(new Date().getDay());
 }
 
+/** The time now, as "HH:MM" on a 24-hour clock. */
+export function timeNow(): string {
+  const now = new Date();
+  return `${String(now.getHours()).padStart(2, '0')}:${String(now.getMinutes()).padStart(2, '0')}`;
+}
+
+/** "18:30" becomes "6:30 PM" */
+export function timeLabel(time: string): string {
+  const [hours, minutes] = time.split(':').map(Number);
+  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString('en-US', {
+    hour: 'numeric',
+    minute: '2-digit',
+  });
+}
+
 /** "Dec 24" */
 export function shortDate(key: string): string {
   return fromKey(key).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });

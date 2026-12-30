@@ -8,7 +8,7 @@ const HEADERS = {
     'authorization, apikey, content-type, prefer, range, x-client-info, x-supabase-api-version, accept-profile, content-profile, x-retry-count',
 };
 
-type Row = { id: string; date: string; minutes: number; note: string; created_at: string };
+type Row = { id: string; date: string; minutes: number; note: string; start_time: string | null; created_at: string };
 
 /** Stands in for Supabase, with its rows in memory. */
 async function fakeSupabase(context: BrowserContext) {
@@ -39,7 +39,12 @@ async function fakeSupabase(context: BrowserContext) {
       }
       const from = Number(url.searchParams.get('offset') ?? 0);
       const limit = Number(url.searchParams.get('limit') ?? 1000);
-      return reply([...server.rows.values()].slice(from, from + limit));
+      // Postgres sends times back with seconds.
+      const rows = [...server.rows.values()].map((row) => ({
+        ...row,
+        start_time: row.start_time && `${row.start_time}:00`,
+      }));
+      return reply(rows.slice(from, from + limit));
     }
     return reply({ message: `Unexpected ${url.pathname}` }, 404);
   });
@@ -187,4 +192,18 @@ test('keeps a walk that has not uploaded when signing out', async ({ page, conte
   await page.goto('about:blank');
   await openLink(page);
   await expect.poll(() => notes(server)).toEqual(['Not uploaded']);
+});
+
+test('keeps the start time in the account', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await page.getByRole('button', { name: 'Yesterday' }).click();
+  await page.getByLabel('Start time').fill('07:15');
+  await logWalk(page, 'Early walk');
+  await expect.poll(() => [...server.rows.values()].map((row) => row.start_time)).toEqual(['07:15']);
+
+  // Forget the walks on this device, so that they have to come from the account.
+  await page.evaluate((id) => localStorage.removeItem(`pawprint.walks.${id}`), USER.id);
+  await page.reload();
+  await expect(page.getByRole('listitem')).toContainText('Yesterday, 7:15 AM');
 });
