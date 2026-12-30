@@ -300,7 +300,6 @@ test('sets the start time by dragging the hand of the clock', async ({ page }) =
   const time = page.getByRole('button', { name: /^Start time/ });
   await time.click();
   const sheet = page.getByRole('dialog', { name: 'Start time' });
-  await expect(sheet.getByText('30 min walk, ends 12:00 PM')).toBeVisible();
 
   const box = (await sheet.getByRole('group', { name: 'Choose the hour' }).boundingBox())!;
   const [x, y, reach] = [box.x + box.width / 2, box.y + box.height / 2, box.width * 0.4];
@@ -314,7 +313,6 @@ test('sets the start time by dragging the hand of the clock', async ({ page }) =
   // Letting go moves on to the minutes.
   await expect(sheet.getByRole('group', { name: 'Choose the minutes' })).toBeVisible();
   await page.mouse.click(x + reach, y); // 15
-  await expect(sheet.getByText('30 min walk, ends 6:45 AM')).toBeVisible();
   await sheet.getByRole('button', { name: 'Done' }).click();
   await expect(time).toHaveText('6:15 AM');
 });
@@ -355,4 +353,52 @@ test('the clock works with a keyboard', async ({ page }) => {
   await page.keyboard.press('Enter');
   await page.getByRole('button', { name: 'Done' }).click();
   await expect(page.getByRole('button', { name: /^Start time/ })).toHaveText('9:45 AM');
+});
+
+test('leaves out this week until there is a walk, and shows long walks in hours', async ({ page }) => {
+  const week = page.getByRole('region', { name: 'This week' });
+  await expect(page.getByText('No walks logged yet')).toBeVisible();
+  await expect(week).toBeHidden();
+
+  await page.evaluate(() => {
+    const walk = { id: 'a', createdAt: 1, date: '2026-06-01', time: '08:00', minutes: 95, note: '' };
+    localStorage.setItem('pawprint.walks', JSON.stringify([walk]));
+  });
+  await page.reload();
+  await expect(page.getByRole('listitem')).toContainText('1 h 35 min');
+  await expect(week).toContainText('No walks yet'); // that walk was weeks ago
+});
+
+test('marks the tab that is open, from the start', async ({ page }) => {
+  const walks = page.getByRole('button', { name: 'Walks', exact: true });
+  const dogs = page.getByRole('button', { name: 'Dogs', exact: true });
+  await expect(walks).toHaveAttribute('aria-current', 'page');
+  await dogs.click();
+  await expect(dogs).toHaveAttribute('aria-current', 'page');
+  await expect(walks).toHaveAttribute('aria-current', 'false');
+});
+
+test("compares the dogs' walks on a narrow phone", async ({ page }) => {
+  await page.setViewportSize({ width: 320, height: 568 });
+  await page.evaluate(() => {
+    const dog = (id: string, name: string) => ({ id, name, breed: '', birthday: null, createdAt: 1 });
+    const walk = (id: string, minutes: number) => ({ id, createdAt: 1, date: '2026-06-17', minutes, note: '', dogs: [id] });
+    localStorage.setItem('pawprint.dogs', JSON.stringify([dog('a', 'Biscuit'), dog('b', 'Juno')]));
+    localStorage.setItem('pawprint.walks', JSON.stringify([walk('a', 130), walk('b', 65)]));
+  });
+  await page.reload();
+  // Letters are wider on some devices, such as GitHub's computers, and must not squeeze the bars.
+  await page.addStyleTag({ content: '.dog-week-name, .dog-week-total { letter-spacing: 2px }' });
+  const widths = await page.locator('.dog-track span').evaluateAll((bars) => bars.map((bar) => bar.clientWidth));
+  expect(widths[0]).toBeGreaterThan(widths[1] * 1.5);
+});
+
+test('stays in the app when Back is tapped twice', async ({ page }) => {
+  await openLog(page);
+  await page.getByRole('button', { name: 'Back' }).evaluate((button: HTMLElement) => {
+    button.click();
+    button.click();
+  });
+  await page.waitForTimeout(500);
+  await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
 });

@@ -318,7 +318,7 @@ signOutButton.addEventListener('click', async () => {
   await supabase.auth.signOut({ scope: 'local' });
   forgetAccount(id);
   forgetDogs(id);
-  setAccount(null);
+  if (account) setAccount(null); // unless Supabase's own sign-out message came first
   signOutButton.disabled = false;
 });
 

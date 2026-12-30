@@ -1,7 +1,7 @@
 import { avatar } from './avatar';
 import { openCalendar } from './calendar';
 import { confirmDelete } from './confirm-delete';
-import { dateLabel, daysAgo, minutesAgo, shortDate, timeLabel, timeNow } from './dates';
+import { dateLabel, daysAgo, durationLabel, minutesAgo, shortDate, timeLabel, timeNow } from './dates';
 import { openNewDog } from './dog-screens';
 import { byId } from './dom';
 import { allDogs, loadDogs, type Dog } from './dogs';
@@ -168,7 +168,7 @@ todayButton.addEventListener('click', () => pickDate(daysAgo(0)));
 yesterdayButton.addEventListener('click', () => pickDate(daysAgo(1)));
 otherDayButton.addEventListener('click', () => openCalendar(date, pickDate, 'Choose a walk date'));
 timeButton.addEventListener('click', () =>
-  openTimeSheet({ date, time }, Number(minutesInput.value), (start) => {
+  openTimeSheet({ date, time }, (start) => {
     time = start.time;
     pickDate(start.date);
     renderTime();
@@ -234,7 +234,7 @@ form.addEventListener('submit', (event) => {
 byId('delete-walk').addEventListener('click', () => {
   const walk = editing;
   if (!walk) return;
-  const text = `${walk.place?.name ?? 'Walk'}, ${dateLabel(walk.date)}, ${walk.minutes} min. You can’t undo this.`;
+  const text = `${walk.place?.name ?? 'Walk'}, ${dateLabel(walk.date)}, ${durationLabel(walk.minutes)}. You can’t undo this.`;
   confirmDelete('Delete this walk?', text, 'Delete walk', () => {
     removeWalk(walk.id);
     goTo('walks');

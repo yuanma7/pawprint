@@ -10,6 +10,7 @@ type Listener = (screen: Screen, previous: Screen) => void;
 
 let current: Screen = 'walks';
 let depth = 0; // how many screens the phone's back button can still go back through
+let returning = false; // the browser is going back, which takes a moment
 const listeners: Listener[] = [];
 
 function show(screen: Screen): void {
@@ -31,8 +32,9 @@ function show(screen: Screen): void {
  * the screen that opened it, so that going back returns there.
  */
 export function goTo(screen: Screen): void {
-  if (screen === current) return;
+  if (screen === current || returning) return;
   if (screen === 'walks') {
+    returning = true;
     history.go(-depth); // shows Walks through the popstate listener below
     return;
   }
@@ -49,6 +51,8 @@ export function goTo(screen: Screen): void {
 
 /** Closes a form, and returns to the screen it was opened from. */
 export function goBack(): void {
+  if (returning) return; // going back twice could leave the app
+  returning = true;
   history.back();
 }
 
@@ -61,6 +65,7 @@ export function onScreen(listener: Listener): void {
 history.replaceState(null, '');
 
 window.addEventListener('popstate', (event: PopStateEvent) => {
+  returning = false;
   const state = event.state as { screen: Screen; depth: number } | null;
   const next = state?.depth ?? 0;
   if (state && next > depth && !TABS.includes(state.screen)) {

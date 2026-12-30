@@ -25,14 +25,16 @@ function line(className: string, text: string): HTMLSpanElement {
   return span;
 }
 
+/** "Beagle, 4 years old", with only the parts that are known. */
+function aboutDog({ breed, birthday }: Dog): string {
+  const known = [breed, birthday && ageLabel(birthday)].filter(Boolean);
+  return known.join(', ') || 'Add breed and birthday';
+}
+
 function dogCard(dog: Dog): HTMLLIElement {
   const info = document.createElement('span');
   info.className = 'dog-info';
-  info.append(
-    line('dog-name', dog.name),
-    line('dog-breed', dog.breed || 'Breed not added'),
-    line('dog-age', dog.birthday ? ageLabel(dog.birthday) : 'Birthday not added'),
-  );
+  info.append(line('dog-name', dog.name), line('dog-about', aboutDog(dog)));
   const button = document.createElement('button');
   button.type = 'button';
   button.setAttribute('aria-label', `Edit ${dog.name}`);
