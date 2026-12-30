@@ -14,6 +14,8 @@ interface Account {
 // Kept apart from Supabase's own session, which can't be renewed without a signal.
 // That way the app still opens on a walk with no reception.
 const ACCOUNT_KEY = 'pawprint.account';
+// Set while someone uses the app without an account, so that they aren't asked to sign in each time.
+const GUEST_KEY = 'pawprint.guest';
 const MIN_PASSWORD = 8;
 const EXPIRED = 'That link has expired or was already used. Try signing in, or ask for a new one.';
 
@@ -55,6 +57,8 @@ const submitButton = byId<HTMLButtonElement>('auth-submit');
 const signOutButton = byId<HTMLButtonElement>('sign-out');
 
 let account: Account | null = null;
+let guest = false;
+let signInOpen = openedFromLink || linkFailed; // a guest has gone to the sign-in screen
 let mode: Mode = resettingPassword ? 'new-password' : 'sign-in';
 let sent: { to: string; kind: 'signup' | 'recovery' } | null = null;
 let busy = ''; // what the main button says while waiting for Supabase
@@ -69,11 +73,20 @@ function readAccount(): Account | null {
   }
 }
 
+function readGuest(): boolean {
+  try {
+    return localStorage.getItem(GUEST_KEY) !== null;
+  } catch {
+    return false;
+  }
+}
+
 function render(): void {
-  const showSignIn = supabase !== null && (account === null || mode === 'new-password');
+  const needsSignIn = account === null && (!guest || signInOpen);
+  const showSignIn = supabase !== null && (needsSignIn || mode === 'new-password');
   byId('sign-in').hidden = !showSignIn;
   byId('home').hidden = showSignIn;
-  setTabs(account !== null);
+  setTabs(account !== null || guest);
 
   const { title, text, submit, other } = SCREENS[mode];
   const hasPassword = mode === 'sign-in' || mode === 'create' || mode === 'new-password';
@@ -92,6 +105,7 @@ function render(): void {
   submitButton.textContent = busy || submit;
   submitButton.disabled = busy !== '';
   byId('auth-other').textContent = other;
+  byId('continue-as-guest').hidden = account !== null || mode === 'new-password';
 }
 
 function setMode(next: Mode): void {
@@ -102,8 +116,23 @@ function setMode(next: Mode): void {
   byId('auth-title').focus();
 }
 
+function openSignIn(next: Mode): void {
+  signInOpen = true;
+  setMode(next);
+}
+
+/** Returns a guest to the app from the sign-in screen. */
+function closeSignIn(): void {
+  signInOpen = false;
+  setMode('sign-in');
+}
+
 function setAccount(next: Account | null): void {
   account = next;
+  guest = false;
+  localStorage.removeItem(GUEST_KEY);
+  if (signInOpen) goTo('walks'); // a guest gets here from the Account tab
+  signInOpen = false;
   useAccount(next?.id ?? null);
   if (next) {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(next));
@@ -236,8 +265,32 @@ byId('auth-other').addEventListener('click', () => {
   if (!busy) setMode(mode === 'sign-in' ? 'create' : 'sign-in');
 });
 
+byId('continue-as-guest').addEventListener('click', () => {
+  if (busy) return;
+  guest = true;
+  localStorage.setItem(GUEST_KEY, 'yes');
+  closeSignIn();
+  goTo('walks');
+  onChange();
+});
+byId('guest-create').addEventListener('click', () => openSignIn('create'));
+byId('guest-sign-in').addEventListener('click', () => openSignIn('sign-in'));
+// The phone's back button takes a guest out of the sign-in screen.
+window.addEventListener('popstate', () => {
+  if (guest && signInOpen) closeSignIn();
+});
+
 export function renderAccount(): void {
-  if (!account) return;
+  byId('account-title').textContent = account ? 'Signed in as' : "You're a guest";
+  byId('guest-actions').hidden = account !== null;
+  signOutButton.hidden = account === null;
+  if (!account) {
+    byId('account-email').textContent = 'No account yet';
+    byId('account-waiting').hidden = false;
+    byId('account-waiting').textContent =
+      'Your walks are only on this device, and clearing your browser data deletes them. Create an account to keep them safe and see them on all your devices.';
+    return;
+  }
   const waiting = waitingCount(account.id);
   byId('account-email').textContent = account.email;
   byId('account-waiting').hidden = waiting === 0;
@@ -266,6 +319,7 @@ export function startAccount(listener: () => void): void {
   }
 
   account = readAccount();
+  guest = account === null && readGuest();
   useAccount(account?.id ?? null);
   if (openedFromLink && !account) busy = 'Signing you in…';
   render();

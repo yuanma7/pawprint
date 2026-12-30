@@ -70,7 +70,8 @@ export function onSync(listener: () => void): void {
 
 /** True when a walk couldn't be uploaded and is only on this device for now. */
 export function isWaiting(): boolean {
-  return failed && waitingCount(currentAccount()) > 0;
+  const account = currentAccount();
+  return failed && account !== null && waitingCount(account) > 0; // a guest's walks are never uploaded
 }
 
 async function fetchAll(client: NonNullable<typeof supabase>): Promise<WalkRow[]> {
