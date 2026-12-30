@@ -16,6 +16,7 @@ let active = -1;
 let typingTimer: number | undefined;
 let request: AbortController | null = null;
 let findNear: () => Place | null = () => null;
+let onChange: () => void = () => {};
 
 function showMessage(text: string): void {
   message.textContent = text;
@@ -51,6 +52,7 @@ function choose(place: Place): void {
   address.textContent = place.address ?? '';
   address.hidden = !place.address;
   closeList();
+  onChange();
 }
 
 function openList(places: Place[]): void {
@@ -98,7 +100,10 @@ async function search(text: string): Promise<void> {
 
 input.addEventListener('input', () => {
   stopSearch();
-  chosen = null;
+  if (chosen) {
+    chosen = null;
+    onChange();
+  }
   address.hidden = true;
   showMessage('');
   const text = input.value.trim();
@@ -133,8 +138,10 @@ input.addEventListener('blur', () => {
   closeList();
 });
 
-export function startPlaceField(near: () => Place | null): void {
+/** The listener runs when a place is chosen from the list, or stops being the chosen one. */
+export function startPlaceField(near: () => Place | null, listener: () => void): void {
   findNear = near;
+  onChange = listener;
 }
 
 /** The chosen place, or just a name if the text wasn't picked from the list. */
@@ -143,11 +150,8 @@ export function currentPlace(): Place | null {
   return chosen ?? (name ? { name } : null);
 }
 
-export function clearPlace(): void {
-  stopSearch();
-  chosen = null;
-  input.value = '';
-  address.hidden = true;
+export function setPlace(place: Place | null): void {
   showMessage('');
-  closeList();
+  choose(place ?? { name: '' });
+  if (!place) chosen = null;
 }

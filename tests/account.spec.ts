@@ -12,7 +12,7 @@ type Row = { id: string; date: string; minutes: number; note: string; start_time
 
 /** Stands in for Supabase, with its rows in memory. */
 async function fakeSupabase(context: BrowserContext) {
-  const server = { rows: new Map<string, Row>(), emails: [] as string[], down: false, otpStatus: 200 };
+  const server = { rows: new Map<string, Row>(), emails: [] as string[], down: false, otpStatus: 200, reading: Promise.resolve() };
   await context.route('https://fonts.googleapis.com/**', (route) => route.abort());
   await context.route('http://supabase.test/**', async (route) => {
     const request = route.request();
@@ -39,6 +39,7 @@ async function fakeSupabase(context: BrowserContext) {
       }
       const from = Number(url.searchParams.get('offset') ?? 0);
       const limit = Number(url.searchParams.get('limit') ?? 1000);
+      await server.reading;
       // Postgres sends times back with seconds.
       const rows = [...server.rows.values()].map((row) => ({
         ...row,
@@ -63,8 +64,9 @@ async function openLink(page: Page) {
 }
 
 async function logWalk(page: Page, note: string) {
-  await page.getByLabel('Note (optional)').fill(note);
   await page.getByRole('button', { name: 'Log walk' }).click();
+  await page.getByLabel('Note (optional)').fill(note);
+  await page.getByRole('button', { name: 'Save' }).click();
 }
 
 const notes = (server: { rows: Map<string, Row> }) => [...server.rows.values()].map((row) => row.note);
@@ -122,6 +124,7 @@ test('shares walks between two devices', async ({ page, context, browser, baseUR
   await expect(computerPage.getByRole('listitem')).toContainText('From the phone');
 
   await computerPage.getByRole('listitem').getByRole('button').click();
+  await computerPage.getByRole('button', { name: 'Delete' }).click();
   await computerPage.getByRole('button', { name: 'Delete walk' }).click();
   await expect.poll(() => notes(server)).toEqual([]);
   await page.reload();
@@ -168,8 +171,8 @@ test('signs out and clears this device', async ({ page, context }) => {
   await logWalk(page, 'Private walk');
   await expect.poll(() => notes(server)).toEqual(['Private walk']);
 
-  await page.getByRole('button', { name: 'Your account' }).click();
-  await expect(page.getByRole('dialog')).toContainText('sam@example.com');
+  await page.getByRole('button', { name: 'Account' }).click();
+  await expect(page.getByText('sam@example.com')).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
 
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -183,8 +186,8 @@ test('keeps a walk that has not uploaded when signing out', async ({ page, conte
   server.down = true;
   await logWalk(page, 'Not uploaded');
   await expect(page.getByText('Saved on this device.')).toBeVisible();
-  await page.getByRole('button', { name: 'Your account' }).click();
-  await expect(page.getByRole('dialog')).toContainText("1 walk hasn't uploaded yet");
+  await page.getByRole('button', { name: 'Account' }).click();
+  await expect(page.getByText("1 walk hasn't uploaded yet")).toBeVisible();
   await page.getByRole('button', { name: 'Sign out' }).click();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
 
@@ -197,9 +200,10 @@ test('keeps a walk that has not uploaded when signing out', async ({ page, conte
 test('keeps the start time in the account', async ({ page, context }) => {
   const server = await fakeSupabase(context);
   await openLink(page);
+  await page.getByRole('button', { name: 'Log walk' }).click();
   await page.getByRole('button', { name: 'Yesterday' }).click();
   await page.getByLabel('Start time').fill('07:15');
-  await logWalk(page, 'Early walk');
+  await page.getByRole('button', { name: 'Save' }).click();
   await expect.poll(() => [...server.rows.values()].map((row) => row.start_time)).toEqual(['07:15']);
 
   // Forget the walks on this device, so that they have to come from the account.
@@ -230,5 +234,25 @@ test('keeps the place in the account', async ({ page, context }) => {
   await page.evaluate((id) => localStorage.removeItem(`pawprint.walks.${id}`), USER.id);
   await page.reload();
   await page.getByRole('listitem').getByRole('button').click();
-  await expect(page.getByRole('dialog')).toContainText('1 River Road');
+  await expect(page.getByText('1 River Road')).toBeVisible();
+});
+
+test('uploads an edit made while the walk was still uploading', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await page.waitForLoadState('networkidle'); // the first sync has finished
+
+  // Hold back the server's answer, as a slow connection would.
+  let answer = () => {};
+  server.reading = new Promise<void>((resolve) => (answer = resolve));
+  await logWalk(page, 'First version');
+  await expect.poll(() => notes(server)).toEqual(['First version']);
+  await page.getByRole('listitem').getByRole('button').click();
+  await page.getByLabel('Note (optional)').fill('Second version');
+  await page.getByRole('button', { name: 'Save' }).click();
+  answer();
+
+  await expect.poll(() => notes(server)).toEqual(['Second version']);
+  await expect(page.getByRole('listitem')).toHaveCount(1);
+  await expect(page.getByRole('listitem')).toContainText('Second version');
 });

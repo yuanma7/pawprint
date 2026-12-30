@@ -1,0 +1,28 @@
+import { byId } from './dom';
+
+const SHOW_MS = 3000;
+
+let timer: number | undefined;
+let undo: (() => void) | null = null;
+
+export function hideToast(): void {
+  clearTimeout(timer);
+  undo = null;
+  byId('toast').hidden = true;
+}
+
+/** Shows a short message above the Log walk button, with Undo if there is a way to. */
+export function showToast(message: string, onUndo: (() => void) | null = null): void {
+  hideToast();
+  undo = onUndo;
+  byId('toast-text').textContent = message;
+  byId('undo').hidden = onUndo === null;
+  byId('toast').hidden = false;
+  timer = window.setTimeout(hideToast, SHOW_MS);
+}
+
+byId('undo').addEventListener('click', () => {
+  const run = undo;
+  hideToast();
+  run?.();
+});

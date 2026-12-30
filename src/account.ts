@@ -1,4 +1,5 @@
-import { closeOnBackdrop, byId } from './dom';
+import { byId } from './dom';
+import { goTo, setTabs } from './screens';
 import { linkFailed, openedFromLink, supabase } from './supabase';
 import { sync } from './sync';
 import { adoptLocalWalks, forgetAccount, hasLocalWalks, useAccount, waitingCount } from './walks';
@@ -16,7 +17,6 @@ const signInForm = byId<HTMLFormElement>('sign-in-form');
 const emailInput = byId<HTMLInputElement>('email');
 const signInError = byId('sign-in-error');
 const sendButton = byId<HTMLButtonElement>('send-link');
-const accountSheet = byId<HTMLDialogElement>('account-sheet');
 const signOutButton = byId<HTMLButtonElement>('sign-out');
 
 let account: Account | null = null;
@@ -36,7 +36,7 @@ function render(): void {
   const needsSignIn = supabase !== null && account === null;
   byId('sign-in').hidden = !needsSignIn;
   byId('home').hidden = needsSignIn;
-  byId('open-account').hidden = account === null;
+  setTabs(account !== null);
 
   byId('ask-email').hidden = sentTo !== '';
   byId('email-sent').hidden = sentTo === '';
@@ -55,7 +55,7 @@ function setAccount(next: Account | null): void {
     sentTo = '';
   } else {
     localStorage.removeItem(ACCOUNT_KEY);
-    accountSheet.close();
+    goTo('walks');
   }
   render();
   onChange();
@@ -109,7 +109,7 @@ byId('change-email').addEventListener('click', () => {
   emailInput.focus();
 });
 
-byId('open-account').addEventListener('click', () => {
+export function renderAccount(): void {
   if (!account) return;
   const waiting = waitingCount(account.id);
   byId('account-email').textContent = account.email;
@@ -118,11 +118,7 @@ byId('open-account').addEventListener('click', () => {
     waiting === 1
       ? "1 walk hasn't uploaded yet. If you sign out now, it stays on this device until you sign in again."
       : `${waiting} walks haven't uploaded yet. If you sign out now, they stay on this device until you sign in again.`;
-  accountSheet.showModal();
-});
-
-byId('close-account').addEventListener('click', () => accountSheet.close());
-closeOnBackdrop(accountSheet);
+}
 
 signOutButton.addEventListener('click', async () => {
   if (!supabase || !account) return;
