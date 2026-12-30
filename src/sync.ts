@@ -1,6 +1,7 @@
 import { readDogs, waitingDogs, writeDogs, type Dog } from './dogs';
 import { dropPhotos, syncPhotos, waitingPhotos } from './photos';
 import { fillGaps, readPlaces, waitingPlaces, writePlaces, type Answers, type Details, type Exception, type Kind } from './place-details';
+import { writeShares } from './shares';
 import { supabase } from './supabase';
 import { currentAccount, readStored, waitingCount, writeStored, type Walk } from './walks';
 
@@ -114,11 +115,12 @@ interface PlaceRow {
   dogs_allowed: string | null;
   note: string;
   photo_ids: string[];
+  share_asked: boolean;
   updated_at: string;
 }
 
 const PLACE_COLUMNS =
-  'place_key, name, address, geo_id, lat, lng, kind, off_leash, off_leash_except, off_leash_times, fenced, swimming, water, shade, lights, dogs_allowed, note, photo_ids, updated_at';
+  'place_key, name, address, geo_id, lat, lng, kind, off_leash, off_leash_except, off_leash_times, fenced, swimming, water, shade, lights, dogs_allowed, note, photo_ids, share_asked, updated_at';
 
 const toPlaceRow = ({ key, place, kind, answers, ...details }: Details): PlaceRow => ({
   place_key: key,
@@ -140,6 +142,7 @@ const toPlaceRow = ({ key, place, kind, answers, ...details }: Details): PlaceRo
   dogs_allowed: answers.dogs ?? null,
   note: details.note,
   photo_ids: details.photos,
+  share_asked: details.shareAsked ?? false,
   updated_at: new Date(details.updatedAt).toISOString(),
 });
 
@@ -168,6 +171,7 @@ function fromPlaceRow(row: PlaceRow): Details {
     times: row.off_leash_times,
     note: row.note,
     photos: row.photo_ids,
+    shareAsked: row.share_asked,
     updatedAt: Date.parse(row.updated_at),
     synced: true,
   };
@@ -267,6 +271,13 @@ async function syncPlaces(client: Client, account: string): Promise<void> {
   writePlaces(account, [...pending, ...rows.filter((row) => !pendingKeys.has(row.place_key)).map(fromPlaceRow)]);
 }
 
+/** Sharing is done on the spot by share-sheet.ts, so this only fetches. */
+async function fetchShares(client: Client, account: string): Promise<void> {
+  const rows = await fetchAll<{ place_key: string; with_name: boolean }>(client, 'shares', 'place_key, with_name', 'place_key');
+  if (currentAccount() !== account) return;
+  writeShares(account, rows.map((row) => ({ key: row.place_key, withName: row.with_name })));
+}
+
 async function syncOnce(account: string): Promise<void> {
   if (!supabase) return;
   if (!navigator.onLine) throw new Error('offline');
@@ -310,6 +321,8 @@ async function syncOnce(account: string): Promise<void> {
     onArrival();
   }
   await syncPlaces(supabase, account);
+  if (currentAccount() !== account) return;
+  await fetchShares(supabase, account);
   if (currentAccount() !== account) return;
 
   // Photos last, as they are slow: everything else is safe and on show by now.

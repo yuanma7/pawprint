@@ -181,6 +181,10 @@
           <h1 tabindex="-1">Places</h1>
         </header>
         <div class="places-head">
+          <div id="places-switch" class="days places-switch" role="group" aria-label="Which places">
+            <button type="button" id="show-nearby">Nearby</button>
+            <button type="button" id="show-mine">My places</button>
+          </div>
           <div id="place-tools" class="place-tools">
             <input
               id="place-search"
@@ -214,6 +218,20 @@
               <p id="no-match-text" class="empty-text"></p>
               <button type="button" id="clear-search" class="secondary"></button>
             </div>
+          </div>
+          <div id="nearby" class="empty no-places" hidden>
+            <svg aria-hidden="true" width="160" height="136" viewBox="0 0 160 136" fill="none" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M14 58l42-14 48 14 42-14v68l-42 14-48-14-42 14z" fill="#FFF4DA" stroke="#2B1B0E" stroke-width="5" />
+              <path d="M56 44v68M104 58v68" stroke="#2B1B0E" stroke-width="4" />
+              <path d="M26 98c14-14 22 6 40-8s20-8 32-2" stroke="#C77700" stroke-width="5" stroke-dasharray="1 10" />
+              <path d="M112 88c18-20 26-30 26-44a26 26 0 1 0-52 0c0 14 8 24 26 44z" fill="#FFC233" stroke="#2B1B0E" stroke-width="5" />
+              <use href="#icon-paw" width="32" height="32" transform="translate(98 28) scale(.88)" fill="#2B1B0E" />
+            </svg>
+            <h2 class="empty-title">Nearby is coming soon</h2>
+            <p class="empty-text">It opens when dog owners have shared 50 places on Pawprint. You can help by sharing one of yours.</p>
+            <div id="nearby-bar" class="nearby-bar" aria-hidden="true" hidden><div id="nearby-progress"></div></div>
+            <p id="nearby-count" class="nearby-count" role="status"></p>
+            <button type="button" id="go-to-mine" class="secondary">Go to My places</button>
           </div>
           <div id="no-places" class="empty no-places" hidden>
             <svg aria-hidden="true" width="160" height="136" viewBox="0 0 160 136" fill="none" stroke-linejoin="round" stroke-linecap="round">
@@ -490,6 +508,10 @@
               <div id="spot-photos" class="spot-photos"></div>
             </div>
           </section>
+          <div id="share-row" class="share-row" hidden>
+            <p id="share-text"></p>
+            <button type="button" id="open-share" class="text-button"></button>
+          </div>
           <section aria-labelledby="visits-title">
             <div class="label-row">
               <h2 id="visits-title">My visits</h2>
@@ -692,6 +714,25 @@
         <p id="new-place-text" class="sheet-text is-quiet"></p>
         <button type="button" id="add-details" class="submit">Add details</button>
         <button type="button" id="skip-details" class="secondary">Not now</button>
+      </div>
+    </dialog>
+
+    <dialog id="share-sheet" class="sheet" aria-labelledby="share-title">
+      <div class="sheet-body">
+        <h2 id="share-title"></h2>
+        <p id="share-intro" class="sheet-text is-quiet"></p>
+        <div id="share-preview" class="card share-preview"></div>
+        <p id="share-warning" class="sheet-message" hidden>This looks like a street address. Don't share anyone's home.</p>
+        <p id="share-error" class="error sheet-error" role="alert" hidden></p>
+        <div id="share-choices">
+          <button type="button" id="share-anonymously" class="submit">Share anonymously</button>
+          <button type="button" id="share-named" class="secondary"></button>
+          <button type="button" id="keep-private" class="secondary"></button>
+        </div>
+        <div id="share-guest">
+          <button type="button" id="share-create" class="submit">Create account</button>
+          <button type="button" id="share-sign-in" class="secondary">I have an account</button>
+        </div>
       </div>
     </dialog>
 

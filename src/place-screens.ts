@@ -16,6 +16,8 @@ import {
 } from './place-details';
 import { EXCEPTIONS, KINDS, lowerFirst, QUESTIONS, reads, visitsLabel, type Topic } from './place-words';
 import type { Place } from './places';
+import { offerShare, renderShareRow, startShareSheet, whoSees } from './share-sheet';
+import { shareOf } from './shares';
 import { currentScreen, goBack, goTo, onScreen, replaceWith, whenSettled } from './screens';
 import { hideToast, showToast } from './toast';
 import { whenLabel } from './walk-words';
@@ -156,6 +158,7 @@ export function renderPlace(): void {
   if (!link.hidden) link.href = directionsTo(place);
   renderFacts();
   renderNote();
+  renderShareRow(place);
   const visits = myPlaces().find((mine) => mine.key === placeKey(place))?.visits ?? [];
   const everyDog = allDogs();
   byId('visit-count').textContent = visitsLabel(visits);
@@ -276,6 +279,7 @@ function openDetails(which: Place): void {
   noteInput.value = details?.note ?? '';
   photos.set(details?.photos ?? []);
   byId('details-place').textContent = which.name;
+  byId('who-sees').textContent = whoSees(which);
   goTo('details');
   byId('details-panel').scrollTop = 0;
   renderAnswers(); // needs the screen to be visible, to fit the text
@@ -321,7 +325,9 @@ form.addEventListener('submit', async (event) => {
   else replaceWith('place', place);
   whenSettled(() => {
     onChange();
-    showToast('Details saved', null, 'place-status');
+    if (offerShare(place)) return;
+    const isShared = shareOf(place) !== null && hasDetails(detailsOf(place));
+    showToast(isShared ? 'Saved and shared' : 'Details saved', null, 'place-status');
   });
 });
 
@@ -356,6 +362,7 @@ byId('add-details').addEventListener('click', () => {
 /** The listener runs after details are saved here. */
 export function startPlaceScreens(listener: () => void): void {
   onChange = listener;
+  startShareSheet(() => place, listener);
   onScreen((screen, previous, shown) => {
     if (previous === 'place') hideMap();
     if (previous === 'details') photos.close();
