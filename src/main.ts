@@ -1,7 +1,7 @@
 import './style.css';
 import { startAccount } from './account';
 import { openCalendar } from './calendar';
-import { dateLabel, daysAgo, shortDate, startOfWeek } from './dates';
+import { dateLabel, daysAgo, shortDate, startOfWeek, timeLabel, timeNow } from './dates';
 import { byId, closeOnBackdrop } from './dom';
 import { isWaiting, onSync, sync } from './sync';
 import { addWalk, loadWalks, removeWalk, type Walk } from './walks';
@@ -14,6 +14,7 @@ const form = byId<HTMLFormElement>('walk-form');
 const todayButton = byId<HTMLButtonElement>('today');
 const yesterdayButton = byId<HTMLButtonElement>('yesterday');
 const otherDayButton = byId<HTMLButtonElement>('other-day');
+const timeInput = byId<HTMLInputElement>('start-time');
 const minutesInput = byId<HTMLInputElement>('minutes');
 const noteInput = byId<HTMLTextAreaElement>('note');
 const errorText = byId('error');
@@ -22,6 +23,8 @@ const walkSheet = byId<HTMLDialogElement>('walk-sheet');
 
 // null means today, so the form stays right if the app is left open past midnight.
 let pickedDate: string | null = null;
+// null means now, so the box keeps up with the clock until someone changes it.
+let pickedTime: string | null = null;
 let lastWalkId: string | null = null;
 let openWalkId: string | null = null;
 let undoTimer: number | undefined;
@@ -42,6 +45,15 @@ function renderDate(): void {
   );
 }
 
+function renderTime(): void {
+  if (pickedTime === null) timeInput.value = timeNow();
+}
+
+/** "Today, 6:30 PM", or just "Today" for a walk with no start time. */
+function whenLabel(walk: Walk): string {
+  return walk.time ? `${dateLabel(walk.date)}, ${timeLabel(walk.time)}` : dateLabel(walk.date);
+}
+
 function walkItem(walk: Walk): HTMLLIElement {
   const item = document.createElement('li');
   const button = document.createElement('button');
@@ -54,7 +66,7 @@ function walkItem(walk: Walk): HTMLLIElement {
 
   const date = document.createElement('span');
   date.className = 'walk-date';
-  date.textContent = dateLabel(walk.date);
+  date.textContent = whenLabel(walk);
   info.append(date);
 
   if (walk.note) {
@@ -75,7 +87,7 @@ function walkItem(walk: Walk): HTMLLIElement {
 
 function openWalk(walk: Walk): void {
   openWalkId = walk.id;
-  byId('walk-title').textContent = dateLabel(walk.date);
+  byId('walk-title').textContent = whenLabel(walk);
   byId('walk-minutes').textContent = `${walk.minutes} ${walk.minutes === 1 ? 'minute' : 'minutes'}`;
   byId('walk-note').textContent = walk.note;
   byId('walk-note').hidden = !walk.note;
@@ -105,6 +117,7 @@ function renderWalks(): void {
 
 function pickDate(date: string): void {
   pickedDate = date === daysAgo(0) ? null : date;
+  clearError();
   renderDate();
 }
 
@@ -149,6 +162,10 @@ otherDayButton.addEventListener('click', () => openCalendar(pickedDate ?? daysAg
 byId('less').addEventListener('click', () => changeMinutes(-5));
 byId('more').addEventListener('click', () => changeMinutes(5));
 minutesInput.addEventListener('input', clearError);
+timeInput.addEventListener('input', () => {
+  pickedTime = timeInput.value;
+  clearError();
+});
 noteInput.addEventListener('input', fitNote);
 
 byId('undo').addEventListener('click', () => {
@@ -180,9 +197,17 @@ form.addEventListener('submit', (event) => {
     return;
   }
 
+  const date = pickedDate ?? daysAgo(0);
+  const time = pickedTime ?? timeNow();
+  if (date === daysAgo(0) && time > timeNow()) {
+    showError("That time hasn't happened yet. Change the time or the date.");
+    timeInput.focus();
+    return;
+  }
+
   let walk: Walk;
   try {
-    walk = addWalk({ date: pickedDate ?? daysAgo(0), minutes, note: noteInput.value.trim() });
+    walk = addWalk({ date, time: time || null, minutes, note: noteInput.value.trim() });
   } catch {
     showError("This walk couldn't be saved. Check that your browser allows site storage.");
     return;
@@ -192,6 +217,8 @@ form.addEventListener('submit', (event) => {
   minutesInput.value = DEFAULT_MINUTES;
   noteInput.value = '';
   noteInput.style.height = '';
+  pickedTime = null;
+  renderTime();
   pickDate(daysAgo(0));
   renderWalks();
   showUndo(walk.id);
@@ -203,12 +230,15 @@ window.addEventListener('storage', renderWalks);
 document.addEventListener('visibilitychange', () => {
   if (document.visibilityState === 'visible') {
     renderDate();
+    renderTime();
     renderWalks();
     void sync();
   }
 });
 
 renderDate();
+renderTime();
+setInterval(renderTime, 15_000);
 onSync(renderWalks);
 startAccount(() => {
   hideUndo();

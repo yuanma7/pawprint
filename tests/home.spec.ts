@@ -109,3 +109,36 @@ test('adds up the walks since Sunday', async ({ page }) => {
   await page.getByRole('button', { name: 'Log walk' }).click();
   await expect(page.getByText('This week: 2 walks, 75 min')).toBeVisible();
 });
+
+test('records the start time and sorts a day by it', async ({ page }) => {
+  // The tests pretend that it is 12:00, so that is what the box starts with.
+  const time = page.getByLabel('Start time');
+  await expect(time).toHaveValue('12:00');
+
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await time.fill('07:15');
+  await page.getByRole('button', { name: 'Log walk' }).click();
+
+  await expect(page.getByRole('listitem')).toContainText(['Today, 12:00 PM', 'Today, 7:15 AM']);
+  await expect(time).toHaveValue('12:00');
+});
+
+test('rejects a start time later today', async ({ page }) => {
+  await page.getByLabel('Start time').fill('18:30');
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await expect(page.getByText("That time hasn't happened yet.")).toBeVisible();
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+
+  await page.getByRole('button', { name: 'Yesterday' }).click();
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await expect(page.getByRole('listitem')).toContainText('Yesterday, 6:30 PM');
+});
+
+test('shows walks that have no start time', async ({ page }) => {
+  await page.evaluate(() => {
+    const walk = { id: 'a', createdAt: 1, date: '2026-06-17', minutes: 20, note: '' };
+    localStorage.setItem('pawprint.walks', JSON.stringify([walk]));
+  });
+  await page.reload();
+  await expect(page.locator('.walk-date')).toHaveText('Today');
+});

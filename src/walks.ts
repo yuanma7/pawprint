@@ -3,6 +3,7 @@
 export interface Walk {
   id: string;
   date: string; // YYYY-MM-DD
+  time?: string | null; // HH:MM, missing on walks logged before start times were added
   minutes: number;
   note: string;
   createdAt: number;
@@ -70,10 +71,15 @@ export function writeStored(account: string | null, walks: Walk[]): void {
 export function loadWalks(): Walk[] {
   return readStored(accountId)
     .filter((walk) => !walk.deleted)
-    .sort((a, b) => b.date.localeCompare(a.date) || b.createdAt - a.createdAt);
+    .sort(
+      (a, b) =>
+        b.date.localeCompare(a.date) ||
+        (b.time ?? '').localeCompare(a.time ?? '') ||
+        b.createdAt - a.createdAt,
+    );
 }
 
-export function addWalk(walk: Pick<Walk, 'date' | 'minutes' | 'note'>): Walk {
+export function addWalk(walk: Pick<Walk, 'date' | 'time' | 'minutes' | 'note'>): Walk {
   const added = { ...walk, id: newId(), createdAt: Date.now() };
   writeStored(accountId, [...readStored(accountId), added]);
   return added;
