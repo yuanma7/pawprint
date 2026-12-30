@@ -15,6 +15,7 @@ const breedInput = byId<HTMLInputElement>('dog-breed');
 const birthdayButton = byId<HTMLButtonElement>('dog-birthday');
 const errorText = byId('dog-error');
 const adjustButton = byId<HTMLButtonElement>('adjust-photo');
+const removeButton = byId<HTMLButtonElement>('remove-photo');
 
 let editing: Dog | null = null; // null while adding a dog
 let birthday: string | null = null;
@@ -72,6 +73,7 @@ function renderPhoto(): void {
   byId('dog-photo').replaceChildren(avatar('avatar-form', photo));
   byId('dog-photo-text').textContent = photo ? 'Change photo' : 'Add photo';
   adjustButton.hidden = original === null;
+  removeButton.hidden = photo === null;
 }
 
 function setOriginal(next: typeof original): void {
@@ -144,6 +146,14 @@ photoInput.addEventListener('change', () => {
   const file = photoInput.files?.[0];
   photoInput.value = '';
   if (file) choosing = choosing.then(() => choosePhoto(file));
+});
+// The saved photo is only deleted once the form is saved, so going back keeps it.
+removeButton.addEventListener('click', () => {
+  photo = null;
+  setOriginal(null);
+  showError('');
+  renderPhoto();
+  photoInput.focus();
 });
 adjustButton.addEventListener('click', () => {
   const chosen = original;
