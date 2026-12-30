@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
+import { pickTime } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
@@ -136,20 +137,24 @@ test('adds up the walks since Monday', async ({ page }) => {
 
 test('records the start time and sorts a day by it', async ({ page }) => {
   // The tests pretend that it is 12:00, so the guess is that the walk began at 11:30.
-  const time = page.getByLabel('Start time');
+  const time = page.getByRole('button', { name: /^Start time/ });
   await openLog(page);
-  await expect(time).toHaveValue('11:30');
+  await expect(time).toHaveText('11:30 AM');
   await page.getByRole('button', { name: 'Save' }).click();
 
   await openLog(page);
-  await time.fill('07:15');
+  await pickTime(page, '7:15 AM');
+  await expect(time).toHaveText('7:15 AM');
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('listitem')).toContainText(['Today, 11:30 AM', 'Today, 7:15 AM']);
 });
 
 test('rejects a start time later today', async ({ page }) => {
   await openLog(page);
-  await page.getByLabel('Start time').fill('18:30');
+  // The clock doesn't accept it for today, but it is fine for yesterday until the date changes.
+  await page.getByRole('button', { name: 'Yesterday' }).click();
+  await pickTime(page, '6:30 PM');
+  await page.getByRole('button', { name: 'Today' }).click();
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText("Choose a start time that has passed.")).toBeVisible();
   await expect(page.getByRole('listitem')).toHaveCount(0);
@@ -165,6 +170,12 @@ test('shows walks that have no start time', async ({ page }) => {
     localStorage.setItem('pawprint.walks', JSON.stringify([walk]));
   });
   await page.reload();
+  await expect(page.locator('.walk-when')).toHaveText('Today');
+
+  // Saving it again must not make up a time.
+  await page.getByRole('listitem').getByRole('button').click();
+  await expect(page.getByRole('button', { name: /^Start time/ })).toHaveText('Choose a time');
+  await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.locator('.walk-when')).toHaveText('Today');
 });
 
@@ -268,4 +279,80 @@ test("the phone's back button returns to the walks", async ({ page }) => {
 
   await openLog(page);
   await expect(page.getByLabel('Note (optional)')).toHaveValue('');
+});
+
+test('keeps the exact minutes of an older walk until they are changed', async ({ page }) => {
+  await page.evaluate(() => {
+    const walk = { id: 'a', createdAt: 1, date: '2026-06-17', time: '07:12', minutes: 20, note: '' };
+    localStorage.setItem('pawprint.walks', JSON.stringify([walk]));
+  });
+  await page.reload();
+  await page.getByRole('listitem').getByRole('button').click();
+  await page.getByRole('button', { name: /^Start time/ }).click();
+  await page.getByRole('group', { name: 'Choose the hour' }).getByRole('button', { name: '8', exact: true }).click();
+  await page.getByRole('button', { name: 'Done' }).click();
+  await page.getByRole('button', { name: 'Save' }).click();
+  await expect(page.locator('.walk-when')).toHaveText('Today, 8:12 AM');
+});
+
+test('sets the start time by dragging the hand of the clock', async ({ page }) => {
+  await openLog(page);
+  const time = page.getByRole('button', { name: /^Start time/ });
+  await time.click();
+  const sheet = page.getByRole('dialog', { name: 'Start time' });
+  await expect(sheet.getByText('30 min walk, ends 12:00 PM')).toBeVisible();
+
+  const box = (await sheet.getByRole('group', { name: 'Choose the hour' }).boundingBox())!;
+  const [x, y, reach] = [box.x + box.width / 2, box.y + box.height / 2, box.width * 0.4];
+  await page.mouse.move(x, y - reach); // 12
+  await page.mouse.down();
+  await page.mouse.move(x + reach, y, { steps: 5 }); // 3
+  await page.mouse.move(x, y + reach, { steps: 5 }); // 6
+  await page.mouse.up();
+  await expect(sheet.getByRole('button', { name: 'Hour 6' })).toBeVisible();
+
+  // Letting go moves on to the minutes.
+  await expect(sheet.getByRole('group', { name: 'Choose the minutes' })).toBeVisible();
+  await page.mouse.click(x + reach, y); // 15
+  await expect(sheet.getByText('30 min walk, ends 6:45 AM')).toBeVisible();
+  await sheet.getByRole('button', { name: 'Done' }).click();
+  await expect(time).toHaveText('6:15 AM');
+});
+
+test('does not accept a time that has not happened, and Cancel changes nothing', async ({ page }) => {
+  await openLog(page);
+  const time = page.getByRole('button', { name: /^Start time/ });
+  await time.click();
+  const sheet = page.getByRole('dialog', { name: 'Start time' });
+  await sheet.getByRole('button', { name: 'PM', exact: true }).click(); // 11:30 PM
+  await expect(sheet.getByText('This time hasn’t happened yet.')).toBeVisible();
+  await expect(sheet.getByRole('button', { name: 'Done' })).toBeDisabled();
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await expect(time).toHaveText('11:30 AM');
+});
+
+test('sets the start time from how long ago the walk began', async ({ page }) => {
+  await page.clock.setFixedTime(new Date(2026, 5, 17, 0, 20)); // just after midnight
+  await openLog(page);
+  await page.getByRole('button', { name: 'Today', exact: true }).click();
+  await page.getByRole('button', { name: /^Start time/ }).click();
+  await page.getByRole('button', { name: '1 hour ago' }).click();
+  await expect(page.getByRole('button', { name: /^Start time/ })).toHaveText('11:20 PM');
+  // An hour ago was yesterday, so the date has to follow.
+  await expect(page.getByRole('button', { name: 'Yesterday' })).toHaveAttribute('aria-pressed', 'true');
+
+  // The shortcuts only make sense for today.
+  await page.getByRole('button', { name: /^Start time/ }).click();
+  await expect(page.getByRole('button', { name: '1 hour ago' })).toBeHidden();
+});
+
+test('the clock works with a keyboard', async ({ page }) => {
+  await openLog(page);
+  await page.getByRole('button', { name: /^Start time/ }).click();
+  await page.getByRole('group', { name: 'Choose the hour' }).getByRole('button', { name: '9', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('group', { name: 'Choose the minutes' }).getByRole('button', { name: '45', exact: true }).focus();
+  await page.keyboard.press('Enter');
+  await page.getByRole('button', { name: 'Done' }).click();
+  await expect(page.getByRole('button', { name: /^Start time/ })).toHaveText('9:45 AM');
 });

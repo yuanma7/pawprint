@@ -135,6 +135,10 @@ h2 {
 
 .form-header h1 {
   flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
   font-size: 24px;
   line-height: 1.2;
 }
@@ -157,13 +161,13 @@ h2 {
   height: 24px;
 }
 
-#back .icon {
+.back .icon {
   width: 28px;
   height: 28px;
   stroke-width: 3;
 }
 
-#delete-walk {
+.delete {
   padding: 0 12px;
 }
 
@@ -192,7 +196,7 @@ h2 {
   justify-content: space-between;
 }
 
-.time-field .text-input {
+.time-field .field-button {
   width: 180px;
   font-size: 18px;
   font-weight: 700;
@@ -293,11 +297,187 @@ h2 {
   font-size: 17px;
 }
 
-/* Safari centers the time and lets the box grow too wide without these. */
-input[type='time'] {
-  min-width: 0;
-  appearance: none;
+/* Looks like a text box, but opens a sheet. */
+.field-button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  width: 100%;
+  height: 56px;
+  padding: 0 20px;
+  background: var(--butter);
+  border-radius: 20px;
+  font-size: 17px;
   text-align: left;
+}
+
+.field-button.is-unset span {
+  color: var(--saddle);
+}
+
+.field-button .icon {
+  flex: none;
+  width: 24px;
+  height: 24px;
+}
+
+#add-first-dog {
+  justify-content: center;
+  font-weight: 600;
+}
+
+/* Dogs */
+.avatar {
+  flex: none;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: var(--marigold);
+  color: var(--bark);
+}
+
+.avatar svg {
+  width: 56%;
+  height: 56%;
+  fill: currentColor;
+}
+
+.avatar-walk {
+  width: 28px;
+  height: 28px;
+  border-radius: 14px;
+}
+
+.avatar-week {
+  width: 32px;
+  height: 32px;
+  border-radius: 16px;
+}
+
+.avatar-pick {
+  width: 56px;
+  height: 56px;
+  border-radius: 28px;
+}
+
+.avatar-card {
+  width: 112px;
+  height: 112px;
+  border-radius: 20px;
+}
+
+.dog-picks {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.dog-picks button {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  padding: 12px 4px;
+  background: var(--butter);
+  border-radius: 20px;
+}
+
+.dog-picks button[aria-pressed='true'] {
+  background: var(--bark);
+  color: var(--white);
+}
+
+.dog-picks button[aria-pressed='true']::after {
+  position: absolute;
+  top: 6px;
+  right: 6px;
+  width: 24px;
+  height: 24px;
+  background: var(--bark);
+  border-radius: 12px;
+  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='-3 -3 30 30' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l5 5 9-11'/%3E%3C/svg%3E");
+}
+
+.pick-name {
+  max-width: 100%;
+  padding: 0 4px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.dogs {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 0;
+  padding: 24px;
+  list-style: none;
+}
+
+.dogs button {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  width: 100%;
+  padding: 12px 48px 12px 12px;
+  background: var(--butter)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b1b0e' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E")
+    right 20px center / 24px no-repeat;
+  border-radius: 28px;
+  text-align: left;
+}
+
+.dog-info {
+  flex: 1;
+  min-width: 0;
+}
+
+.dog-info span {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.dog-name {
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
+  line-height: 1.2;
+}
+
+.dog-breed {
+  margin-top: 4px;
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.dog-age {
+  color: var(--saddle);
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.empty.no-dogs {
+  padding: 88px 32px 24px;
+}
+
+.walk-dogs {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.walk-dog-names {
+  min-width: 0;
+  margin-left: 4px;
+  font-size: 16px;
+  line-height: 24px;
+  overflow-wrap: anywhere;
 }
 
 .note-input {
@@ -392,12 +572,15 @@ input[type='time'] {
 }
 
 /* This week */
-.week {
+.week-days {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-end;
   justify-content: space-between;
   gap: 12px;
+}
+
+.week {
   margin: 24px 24px 0;
   padding: 20px;
   background: var(--butter);
@@ -425,6 +608,63 @@ input[type='time'] {
   color: var(--saddle);
   font-size: 16px;
   line-height: 24px;
+}
+
+.week-dogs-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+}
+
+.week-dog-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.week-dog-list li {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+}
+
+.dog-week-name {
+  flex: none;
+  width: 72px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.dog-track {
+  flex: 1;
+  min-width: 0;
+  height: 12px;
+  background: var(--white);
+  border-radius: 6px;
+}
+
+.dog-track span {
+  display: block;
+  height: 12px;
+  background: var(--marigold);
+  border-radius: 6px;
+}
+
+.dog-week-total {
+  flex: none;
+  min-width: 88px;
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 24px;
+  text-align: right;
+  white-space: nowrap;
 }
 
 .week-chart {
@@ -747,6 +987,44 @@ input[type='time'] {
   justify-content: space-between;
 }
 
+.calendar-head .month-name {
+  gap: 8px;
+  width: auto;
+  padding: 0 12px;
+  background: transparent;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
+}
+
+.choices {
+  display: grid;
+  gap: 4px;
+}
+
+.choices-4 {
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  margin-top: 12px;
+}
+
+.choices button {
+  height: 52px;
+  background: var(--butter);
+  border-radius: 16px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.choices button[aria-pressed='true'] {
+  background: var(--bark);
+  color: var(--white);
+}
+
+.choices button:disabled {
+  color: #a39483;
+  cursor: default;
+}
+
 .calendar-head button {
   display: flex;
   align-items: center;
@@ -831,6 +1109,211 @@ input[type='time'] {
   border-radius: 28px;
   font-size: 18px;
   font-weight: 700;
+}
+
+/* Start time clock */
+.time-hint {
+  min-height: 24px;
+  margin-top: 4px;
+  color: var(--saddle);
+  font-size: 17px;
+  line-height: 24px;
+}
+
+.time-label {
+  margin: 20px 0 8px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.time-or {
+  margin-bottom: -12px;
+}
+
+.time-agos {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.time-agos button {
+  height: 56px;
+  background: var(--butter);
+  border-radius: 20px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.time-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 20px;
+}
+
+.time-digits {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-family: var(--display);
+  font-size: 36px;
+  font-weight: 700;
+}
+
+.time-digits button {
+  width: 72px;
+  height: 64px;
+  background: var(--butter);
+  border-radius: 20px;
+  font: inherit;
+}
+
+.time-half {
+  flex: 0 1 152px;
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 4px;
+  padding: 4px;
+  background: var(--butter);
+  border-radius: 20px;
+}
+
+.time-half button {
+  height: 56px;
+  background: transparent;
+  border-radius: 16px;
+  font-size: 17px;
+  font-weight: 600;
+}
+
+.time-digits button[aria-pressed='true'],
+.time-half button[aria-pressed='true'],
+.dial button[aria-pressed='true'] {
+  background: var(--bark);
+  color: var(--white);
+}
+
+.dial {
+  position: relative;
+  width: 272px;
+  height: 272px;
+  margin: 20px auto 0;
+  background: var(--butter);
+  border-radius: 50%;
+  cursor: pointer;
+  /* Dragging turns the hand instead of scrolling the sheet. */
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.dial button {
+  position: absolute;
+  width: 48px;
+  height: 48px;
+  background: transparent;
+  border-radius: 24px;
+  font-size: 18px;
+  font-weight: 700;
+  touch-action: none;
+  translate: -50% -50%;
+}
+
+.dial-hand {
+  position: absolute;
+  bottom: 50%;
+  left: calc(50% - 2px);
+  width: 4px;
+  height: 31%;
+  background: var(--bark);
+  transform-origin: 50% 100%;
+}
+
+.dial::before {
+  position: absolute;
+  top: calc(50% - 6px);
+  left: calc(50% - 6px);
+  width: 12px;
+  height: 12px;
+  background: var(--bark);
+  border-radius: 6px;
+  content: '';
+}
+
+/* Most phones have less room than the full-size clock needs, once the browser's bars are counted. */
+@media (max-height: 800px) {
+  .time-sheet .sheet-body {
+    padding-top: 16px;
+    padding-bottom: 16px;
+  }
+
+  .time-label,
+  .time-row,
+  .dial {
+    margin-top: 12px;
+  }
+
+  .time-agos button {
+    height: 48px;
+  }
+
+  .dial {
+    width: 240px;
+    height: 240px;
+  }
+
+  .dial button {
+    width: 44px;
+    height: 44px;
+  }
+
+  /* Always in reach, even if the clock still has to scroll. */
+  .time-actions {
+    position: sticky;
+    bottom: 0;
+    display: flex;
+    flex-direction: row-reverse;
+    gap: 8px;
+    margin: 12px -24px -16px;
+    padding: 4px 24px 16px;
+    background: var(--white);
+  }
+
+  .time-actions .submit,
+  .time-actions .secondary {
+    height: 56px;
+    margin: 0;
+    font-size: 18px;
+  }
+}
+
+@media (max-height: 800px) {
+  .time-or {
+    margin-bottom: -8px;
+  }
+}
+
+/* The smallest phones */
+@media (max-height: 612px) {
+  .dial {
+    width: 196px;
+    height: 196px;
+  }
+
+  .dial button {
+    width: 36px;
+    height: 36px;
+    font-size: 16px;
+  }
+}
+
+@media (max-width: 359px) {
+  .time-agos button {
+    font-size: 15px;
+    white-space: nowrap;
+  }
 }
 
 /* Landscape phones: scroll the whole page, as the panel would be too short. */

@@ -9,6 +9,7 @@ export interface Walk {
   minutes: number;
   note: string;
   place?: Place | null;
+  dogs?: string[]; // ids, missing on walks logged before dogs were added
   createdAt: number;
   synced?: boolean; // the database has it
   deleted?: boolean; // hidden here, and still to be deleted from the database
@@ -29,7 +30,7 @@ export function currentAccount(): string | null {
 }
 
 // crypto.randomUUID only exists on https and localhost, so it fails on a phone opening a local address.
-function newId(): string {
+export function newId(): string {
   const bytes = crypto.getRandomValues(new Uint8Array(16));
   bytes[6] = (bytes[6] & 0x0f) | 0x40;
   bytes[8] = (bytes[8] & 0x3f) | 0x80;
@@ -82,7 +83,7 @@ export function loadWalks(): Walk[] {
     );
 }
 
-export function addWalk(walk: Pick<Walk, 'date' | 'time' | 'minutes' | 'note' | 'place'>): Walk {
+export function addWalk(walk: Pick<Walk, 'date' | 'time' | 'minutes' | 'note' | 'place' | 'dogs'>): Walk {
   const added = { ...walk, id: newId(), createdAt: Date.now() };
   writeStored(accountId, [...readStored(accountId), added]);
   return added;

@@ -50,6 +50,11 @@
           d="M16 14.5c-4.6 0-9 5.2-9 9.6 0 3 2.2 4.4 4.6 4.4 1.8 0 2.8-.8 4.4-.8s2.6.8 4.4.8c2.4 0 4.6-1.4 4.6-4.4 0-4.4-4.4-9.6-9-9.6z"
         />
       </symbol>
+      <symbol id="icon-dog" viewBox="0 0 24 24">
+        <path
+          d="M7.5 5C4 4 2.5 7 3 11c.3 2.5 2 3 3 2M16.5 5C20 4 21.5 7 21 11c-.3 2.5-2 3-3 2M7.5 5c2.5-1.3 6.5-1.3 9 0 2 3 2 9 .5 12-1 2.3-3 3.5-5 3.5s-4-1.2-5-3.5C5.5 14 5.5 8 7.5 5zM9.5 10.5v.1M14.5 10.5v.1M11 15h2l-1 1z"
+        />
+      </symbol>
       <symbol id="icon-person" viewBox="0 0 24 24">
         <path d="M12 12a4.5 4.5 0 1 0 0-9 4.5 4.5 0 0 0 0 9zM3.5 21c.8-4 4.2-6 8.5-6s7.7 2 8.5 6" />
       </symbol>
@@ -66,7 +71,7 @@
         <form id="sign-in-form" class="fields sign-in-form" aria-labelledby="auth-title" novalidate>
           <h2 id="auth-title" tabindex="-1"></h2>
           <p id="auth-text"></p>
-          <p id="adopt-note" hidden>Walks already on this device will be added to your account.</p>
+          <p id="adopt-note" hidden>Walks and dogs already on this device will be added to your account.</p>
           <div id="email-field" class="field">
             <label class="label" for="email">Email</label>
             <input
@@ -103,13 +108,22 @@
         </header>
         <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
         <main class="panel">
-          <section class="week" aria-labelledby="week-title">
-            <div>
-              <h2 id="week-title">This week</h2>
-              <p id="week-total" class="week-total"></p>
-              <p id="week-count" class="week-count"></p>
+          <section class="week" aria-label="This week">
+            <div id="week-days" class="week-days">
+              <div>
+                <h2>This week</h2>
+                <p id="week-total" class="week-total"></p>
+                <p id="week-count" class="week-count"></p>
+              </div>
+              <div id="week-chart" class="week-chart" role="img"></div>
             </div>
-            <div id="week-chart" class="week-chart" role="img"></div>
+            <div id="week-dogs" hidden>
+              <div class="week-dogs-head">
+                <h2>This week</h2>
+                <p id="week-dogs-count" class="week-count"></p>
+              </div>
+              <ul id="week-dog-list" class="week-dog-list"></ul>
+            </div>
           </section>
           <section class="past" aria-labelledby="past-title">
             <h2 id="past-title">Past walks</h2>
@@ -139,13 +153,40 @@
           </section>
         </main>
         <div class="actions">
-          <div role="status">
+          <div id="walks-status" role="status">
             <div id="toast" class="toast" hidden>
               <span id="toast-text"></span>
               <button type="button" id="undo">Undo</button>
             </div>
           </div>
           <button type="button" id="new-walk" class="submit">Log walk</button>
+        </div>
+      </div>
+
+      <div id="screen-dogs" class="screen" hidden>
+        <header class="header">
+          <h1 tabindex="-1">Dogs</h1>
+          <svg class="dog" aria-hidden="true"><use href="#dog" /></svg>
+        </header>
+        <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
+        <main class="panel">
+          <ul id="dogs" class="dogs"></ul>
+          <div id="no-dogs" class="empty no-dogs">
+            <svg aria-hidden="true" width="160" height="148" viewBox="0 0 160 148" fill="none">
+              <ellipse cx="80" cy="50" rx="62" ry="36" stroke="#C77700" stroke-width="16" />
+              <path d="M20 58c8 22 34 28 60 28s52-6 60-28" stroke="#4A2C16" stroke-width="3" stroke-dasharray="2 9" stroke-linecap="round" />
+              <rect x="26" y="60" width="24" height="26" rx="6" transform="rotate(28 38 73)" stroke="#2B1B0E" stroke-width="5" />
+              <circle cx="80" cy="96" r="7" stroke="#2B1B0E" stroke-width="4" />
+              <circle cx="80" cy="122" r="22" fill="#FFC233" stroke="#2B1B0E" stroke-width="4" />
+              <use href="#icon-paw" x="0" y="0" width="32" height="32" transform="translate(68 110) scale(.75)" fill="#2B1B0E" />
+            </svg>
+            <p class="empty-title">No dogs yet</p>
+            <p class="empty-text">Add your dog so you can choose who came on each walk.</p>
+          </div>
+        </main>
+        <div class="actions">
+          <div id="dogs-status" role="status"></div>
+          <button type="button" id="new-dog" class="submit">Add a dog</button>
         </div>
       </div>
 
@@ -178,11 +219,11 @@
 
       <form id="screen-log" class="screen" aria-labelledby="log-title" novalidate hidden>
         <header class="header form-header">
-          <button type="button" id="back" aria-label="Back">
+          <button type="button" id="back" class="back" aria-label="Back">
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7l-7 7 7 7" /></svg>
           </button>
           <h1 id="log-title" tabindex="-1">Log walk</h1>
-          <button type="button" id="delete-walk" aria-haspopup="dialog" hidden>
+          <button type="button" id="delete-walk" class="delete" aria-haspopup="dialog" hidden>
             <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
               <path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
             </svg>
@@ -190,6 +231,11 @@
           </button>
         </header>
         <main id="log-panel" class="panel fields">
+          <div class="field">
+            <span id="who-label" class="label">Which dogs came?</span>
+            <div id="dog-picks" class="dog-picks" role="group" aria-labelledby="who-label"></div>
+            <button type="button" id="add-first-dog" class="field-button" hidden>Add a dog</button>
+          </div>
           <div class="field">
             <span id="date-label" class="label">Date</span>
             <div class="days" role="group" aria-labelledby="date-label">
@@ -199,8 +245,11 @@
             </div>
           </div>
           <div class="field time-field">
-            <label class="label" for="start-time">Start time</label>
-            <input id="start-time" class="text-input" type="time" />
+            <span class="label">Start time</span>
+            <button type="button" id="start-time" class="field-button" aria-haspopup="dialog">
+              <span id="start-time-text"></span>
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7v5l3 2" /></svg>
+            </button>
           </div>
           <div class="field">
             <label class="label" for="minutes">Duration in minutes</label>
@@ -256,10 +305,64 @@
         </div>
       </form>
 
-      <nav id="tabs" class="tabs" aria-label="Main" hidden>
+      <form id="screen-dog" class="screen" aria-labelledby="dog-title" novalidate hidden>
+        <header class="header form-header">
+          <button type="button" id="dog-back" class="back" aria-label="Back">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7l-7 7 7 7" /></svg>
+          </button>
+          <h1 id="dog-title" tabindex="-1">Add a dog</h1>
+          <button type="button" id="delete-dog" class="delete" aria-haspopup="dialog" hidden>
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+              <path d="M4 7h16M9 7V4h6v3M6.5 7l1 13h9l1-13M10 11v5M14 11v5" />
+            </svg>
+            Delete
+          </button>
+        </header>
+        <main id="dog-panel" class="panel fields">
+          <div class="field">
+            <label class="label" for="dog-name">Name</label>
+            <input
+              id="dog-name"
+              class="text-input"
+              type="text"
+              maxlength="40"
+              autocomplete="off"
+              placeholder="What do you call them?"
+            />
+          </div>
+          <div class="field">
+            <label class="label" for="dog-breed">Breed (optional)</label>
+            <input
+              id="dog-breed"
+              class="text-input"
+              type="text"
+              maxlength="60"
+              autocomplete="off"
+              placeholder="Breed or mix"
+            />
+          </div>
+          <div class="field">
+            <span class="label">Birthday (optional)</span>
+            <button type="button" id="dog-birthday" class="field-button" aria-haspopup="dialog">
+              <span id="dog-birthday-text"></span>
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 6h16v14H4zM4 11h16M8 3v4M16 3v4" /></svg>
+            </button>
+          </div>
+        </main>
+        <div class="actions">
+          <p id="dog-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="submit">Save</button>
+        </div>
+      </form>
+
+      <nav id="tabs" class="tabs" aria-label="Main">
         <button type="button" id="tab-walks">
           <span><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><use href="#icon-paw" /></svg></span>
           Walks
+        </button>
+        <button type="button" id="tab-dogs">
+          <span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-dog" /></svg></span>
+          Dogs
         </button>
         <button type="button" id="tab-account">
           <span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-person" /></svg></span>
@@ -270,21 +373,64 @@
 
     <dialog id="calendar" class="sheet" aria-label="Choose a walk date">
       <div class="sheet-body">
-        <div class="calendar-head">
-          <button type="button" id="prev-month" aria-label="Previous month">
-            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
-          </button>
-          <h2 id="month-name" aria-live="polite"></h2>
-          <button type="button" id="next-month" aria-label="Next month">
-            <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
-          </button>
+        <div id="calendar-days">
+          <div class="calendar-head">
+            <button type="button" id="prev-month" aria-label="Previous month">
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M15 5l-7 7 7 7" /></svg>
+            </button>
+            <button type="button" id="month-name" class="month-name">
+              <span id="month-text" aria-live="polite"></span>
+              <svg aria-hidden="true" width="20" height="20" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" /></svg>
+            </button>
+            <button type="button" id="next-month" aria-label="Next month">
+              <svg aria-hidden="true" width="24" height="24" viewBox="0 0 24 24"><path d="M9 5l7 7-7 7" /></svg>
+            </button>
+          </div>
+          <div class="weekdays" aria-hidden="true">
+            <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span
+            ><span>Sat</span>
+          </div>
+          <div id="month-days" class="month-days"></div>
         </div>
-        <div class="weekdays" aria-hidden="true">
-          <span>Sun</span><span>Mon</span><span>Tue</span><span>Wed</span><span>Thu</span><span>Fri</span
-          ><span>Sat</span>
+        <div id="calendar-pick" hidden>
+          <h2 id="calendar-title"></h2>
+          <div id="calendar-grid" class="choices choices-4" role="group" aria-labelledby="calendar-title"></div>
         </div>
-        <div id="month-days" class="month-days"></div>
         <button type="button" id="cancel-calendar" class="secondary">Cancel</button>
+      </div>
+    </dialog>
+
+    <dialog id="time-sheet" class="sheet time-sheet" aria-labelledby="time-title">
+      <div class="sheet-body">
+        <h2 id="time-title">Start time</h2>
+        <p id="time-hint" class="time-hint" aria-live="polite"></p>
+        <div id="time-today">
+          <p id="agos-label" class="time-label">The walk started</p>
+          <div id="time-agos" class="time-agos" role="group" aria-labelledby="agos-label">
+            <button type="button" data-minutes="15">15 min ago</button>
+            <button type="button" data-minutes="30">30 min ago</button>
+            <button type="button" data-minutes="60">1 hour ago</button>
+          </div>
+          <p class="time-label time-or">Or set the time</p>
+        </div>
+        <div class="time-row">
+          <div class="time-digits">
+            <button type="button" id="time-hour"></button>
+            <span aria-hidden="true">:</span>
+            <button type="button" id="time-minute"></button>
+          </div>
+          <div class="time-half" role="group" aria-label="AM or PM">
+            <button type="button" id="time-am">AM</button>
+            <button type="button" id="time-pm">PM</button>
+          </div>
+        </div>
+        <div id="dial" class="dial" role="group">
+          <div id="dial-hand" class="dial-hand" aria-hidden="true"></div>
+        </div>
+        <div class="time-actions">
+          <button type="button" id="time-done" class="submit">Done</button>
+          <button type="button" id="time-cancel" class="secondary">Cancel</button>
+        </div>
       </div>
     </dialog>
 
