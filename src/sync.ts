@@ -10,7 +10,52 @@ interface WalkRow {
   start_time: string | null; // HH:MM:SS
   minutes: number;
   note: string;
+  place_name: string | null;
+  place_address: string | null;
+  place_id: string | null;
+  place_lat: number | null;
+  place_lng: number | null;
   created_at: string;
+}
+
+const COLUMNS =
+  'id, date, start_time, minutes, note, place_name, place_address, place_id, place_lat, place_lng, created_at';
+
+function toRow(walk: Walk): WalkRow {
+  return {
+    id: walk.id,
+    date: walk.date,
+    start_time: walk.time ?? null,
+    minutes: walk.minutes,
+    note: walk.note,
+    place_name: walk.place?.name ?? null,
+    place_address: walk.place?.address ?? null,
+    place_id: walk.place?.id ?? null,
+    place_lat: walk.place?.lat ?? null,
+    place_lng: walk.place?.lng ?? null,
+    created_at: new Date(walk.createdAt).toISOString(),
+  };
+}
+
+function fromRow(row: WalkRow): Walk {
+  return {
+    id: row.id,
+    date: row.date,
+    time: row.start_time?.slice(0, 5) ?? null,
+    minutes: row.minutes,
+    note: row.note,
+    place: row.place_name
+      ? {
+          name: row.place_name,
+          address: row.place_address ?? undefined,
+          id: row.place_id ?? undefined,
+          lat: row.place_lat ?? undefined,
+          lng: row.place_lng ?? undefined,
+        }
+      : null,
+    createdAt: Date.parse(row.created_at),
+    synced: true,
+  };
 }
 
 let onChange: () => void = () => {};
@@ -33,7 +78,7 @@ async function fetchAll(client: NonNullable<typeof supabase>): Promise<WalkRow[]
   for (;;) {
     const { data, error } = await client
       .from('walks')
-      .select('id, date, start_time, minutes, note, created_at')
+      .select(COLUMNS)
       .retry(false) // the library's own retries would hide a lost signal for several seconds
       .order('id')
       .range(rows.length, rows.length + PAGE_SIZE - 1);
@@ -61,16 +106,7 @@ async function syncOnce(account: string): Promise<void> {
     if (error) throw error;
   }
   if (added.length > 0) {
-    const { error } = await supabase.from('walks').upsert(
-      added.map(({ id, date, time, minutes, note, createdAt }) => ({
-        id,
-        date,
-        start_time: time ?? null,
-        minutes,
-        note,
-        created_at: new Date(createdAt).toISOString(),
-      })),
-    );
+    const { error } = await supabase.from('walks').upsert(added.map(toRow));
     if (error) throw error;
   }
   const rows = await fetchAll(supabase);
@@ -81,14 +117,7 @@ async function syncOnce(account: string): Promise<void> {
     walk.deleted ? !deletedIds.has(walk.id) : !walk.synced && !addedIds.has(walk.id),
   );
   const pendingIds = new Set(pending.map((walk) => walk.id));
-  const fromDatabase: Walk[] = rows
-    .filter((row) => !pendingIds.has(row.id))
-    .map(({ created_at, start_time, ...row }) => ({
-      ...row,
-      time: start_time?.slice(0, 5) ?? null,
-      createdAt: Date.parse(created_at),
-      synced: true,
-    }));
+  const fromDatabase = rows.filter((row) => !pendingIds.has(row.id)).map(fromRow);
   writeStored(account, [...pending, ...fromDatabase]);
 }
 

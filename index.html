@@ -118,6 +118,29 @@
             </div>
           </div>
           <div class="field">
+            <label class="label" for="place">Where? (optional)</label>
+            <input
+              id="place"
+              class="text-input"
+              type="text"
+              role="combobox"
+              aria-autocomplete="list"
+              aria-expanded="false"
+              aria-controls="place-options"
+              maxlength="120"
+              autocomplete="off"
+              enterkeyhint="done"
+              placeholder="Park, beach, cafe…"
+            />
+            <ul id="place-options" class="place-options" role="listbox" aria-label="Places" hidden></ul>
+            <p id="place-credit" class="place-hint" hidden>
+              Powered by <a href="https://www.geoapify.com/" target="_blank" rel="noopener">Geoapify</a>, ©
+              <a href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">OpenStreetMap</a>
+            </p>
+            <p id="place-address" class="place-hint" hidden></p>
+            <p id="place-message" class="place-hint" role="status" hidden></p>
+          </div>
+          <div class="field">
             <label class="label" for="note">Note (optional)</label>
             <textarea
               id="note"
@@ -195,6 +218,9 @@
       <div class="sheet-body">
         <h2 id="walk-title"></h2>
         <p id="walk-minutes" class="sheet-text"></p>
+        <p id="walk-place" class="sheet-text walk-sheet-place"></p>
+        <p id="walk-address" class="sheet-text"></p>
+        <div id="walk-map" class="walk-map" hidden></div>
         <p id="walk-note" class="sheet-text"></p>
         <button type="button" id="delete-walk" class="submit">Delete walk</button>
         <button type="button" id="keep-walk" class="secondary">Keep it</button>

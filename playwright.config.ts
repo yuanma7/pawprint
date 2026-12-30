@@ -11,7 +11,11 @@ export default defineConfig({
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
   reporter: [['list'], ['html', { open: 'never' }]],
-  use: { trace: 'on-first-retry' },
+  use: {
+    trace: 'on-first-retry',
+    // Maps need WebGL. This draws it without a graphics card, which GitHub's computers don't have.
+    launchOptions: { args: ['--use-angle=swiftshader', '--enable-unsafe-swiftshader'] },
+  },
   projects: [
     {
       name: 'on-device',
@@ -32,13 +36,17 @@ export default defineConfig({
       command: 'npm run build && npm run preview',
       url: 'http://localhost:4173',
       reuseExistingServer: false,
-      env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_PUBLISHABLE_KEY: '' },
+      env: { VITE_SUPABASE_URL: '', VITE_SUPABASE_PUBLISHABLE_KEY: '', VITE_GEOAPIFY_KEY: 'test-key' },
     },
     {
       command: `npx vite build --outDir ${accountBuild} --emptyOutDir && npx vite preview --outDir ${accountBuild} --port 4174 --strictPort --bypass-lock`,
       url: 'http://localhost:4174',
       reuseExistingServer: false,
-      env: { VITE_SUPABASE_URL: 'http://supabase.test', VITE_SUPABASE_PUBLISHABLE_KEY: 'test-key' },
+      env: {
+        VITE_SUPABASE_URL: 'http://supabase.test',
+        VITE_SUPABASE_PUBLISHABLE_KEY: 'test-key',
+        VITE_GEOAPIFY_KEY: '',
+      },
     },
   ],
 });
