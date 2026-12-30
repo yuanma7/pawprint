@@ -119,10 +119,7 @@
               <div id="week-chart" class="week-chart" role="img"></div>
             </div>
             <div id="week-dogs" hidden>
-              <div class="week-dogs-head">
-                <h2>This week</h2>
-                <p id="week-dogs-count" class="week-count"></p>
-              </div>
+              <h2>This week</h2>
               <ul id="week-dog-list" class="week-dog-list"></ul>
             </div>
           </section>
@@ -167,9 +164,7 @@
       <div id="screen-dogs" class="screen" hidden>
         <header class="header">
           <h1 tabindex="-1">Dogs</h1>
-          <svg class="dog" aria-hidden="true"><use href="#dog" /></svg>
         </header>
-        <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
         <main class="panel">
           <ul id="dogs" class="dogs"></ul>
           <div id="no-dogs" class="empty no-dogs">
@@ -194,9 +189,7 @@
       <div id="screen-account" class="screen" hidden>
         <header class="header">
           <h1 tabindex="-1">Account</h1>
-          <svg class="dog" aria-hidden="true"><use href="#dog" /></svg>
         </header>
-        <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
         <main class="panel">
           <div class="account-card">
             <span class="account-icon">
@@ -332,11 +325,19 @@
           </button>
         </header>
         <main id="dog-panel" class="panel fields">
-          <label class="dog-photo">
-            <span id="dog-photo"></span>
-            <span id="dog-photo-text">Add photo</span>
-            <input id="dog-photo-input" type="file" accept="image/*" />
-          </label>
+          <div class="dog-photo-field">
+            <label class="dog-photo">
+              <span id="dog-photo"></span>
+              <span class="dog-photo-pill">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6z" />
+                </svg>
+                <span id="dog-photo-text">Add photo</span>
+              </span>
+              <input id="dog-photo-input" type="file" accept="image/*" />
+            </label>
+            <button type="button" id="adjust-photo" class="text-button" aria-haspopup="dialog" hidden>Adjust photo</button>
+          </div>
           <div class="field">
             <label class="label" for="dog-name">Name</label>
             <input
@@ -451,6 +452,28 @@
           <button type="button" id="time-done" class="submit">Done</button>
           <button type="button" id="time-cancel" class="secondary">Cancel</button>
         </div>
+      </div>
+    </dialog>
+
+    <dialog id="crop-sheet" class="sheet" aria-labelledby="crop-title">
+      <div class="sheet-body">
+        <h2 id="crop-title">Adjust photo</h2>
+        <p id="crop-hint" class="sheet-text">Drag to move. Pinch or use the slider to zoom.</p>
+        <div
+          id="crop-stage"
+          class="crop-stage"
+          tabindex="0"
+          role="group"
+          aria-label="Photo. Use the arrow keys to move it."
+        >
+          <div class="crop-circle" aria-hidden="true"></div>
+        </div>
+        <label class="crop-zoom">
+          <span class="label">Zoom</span>
+          <input id="crop-zoom" type="range" min="100" max="400" value="100" />
+        </label>
+        <button type="button" id="crop-done" class="submit">Done</button>
+        <button type="button" id="crop-cancel" class="secondary">Cancel</button>
       </div>
     </dialog>
 

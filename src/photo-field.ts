@@ -65,7 +65,7 @@ async function add(files: File[]): Promise<void> {
   group.setAttribute('aria-busy', 'true');
   for (const file of files.slice(0, room)) {
     try {
-      const id = await draftPhoto(file, 'walk');
+      const id = await draftPhoto(file);
       if (form !== current) return;
       photos.push(id);
       render();

@@ -23,6 +23,9 @@ const openLog = (page: Page) => page.getByRole('button', { name: 'Log walk' }).c
 const save = (page: Page) => page.getByRole('button', { name: 'Save' }).click();
 const shots = (page: Page) => page.getByRole('button', { name: /^Open photo/ });
 
+const cropSheet = (page: Page) => page.getByRole('dialog', { name: 'Adjust photo' });
+const cropDone = (page: Page) => cropSheet(page).getByRole('button', { name: 'Done' }).click();
+
 /** True once the picture is really drawn, not just present on the page. */
 const isDrawn = (page: Page, selector: string) =>
   expect.poll(() => page.locator(selector).first().evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
@@ -125,6 +128,7 @@ test("a guest's photos move into their account, and sign-out clears them", async
   await page.getByRole('button', { name: 'Add a dog' }).click();
   await page.getByLabel('Name').fill('Biscuit');
   await page.getByLabel('Add photo', { exact: true }).setInputFiles(await photo(page));
+  await cropDone(page);
   await expect(page.getByText('Change photo')).toBeVisible();
   await save(page);
   await isDrawn(page, '#dogs .avatar img');
@@ -163,6 +167,7 @@ test('changing a dog photo removes the old one', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Add a dog' }).click();
   await page.getByLabel('Name').fill('Biscuit');
   await page.getByLabel('Add photo', { exact: true }).setInputFiles(await photo(page));
+  await cropDone(page);
   await expect(page.getByText('Change photo')).toBeVisible();
   await save(page);
   await expect.poll(() => server.photos.size).toBe(1);
@@ -170,6 +175,7 @@ test('changing a dog photo removes the old one', async ({ page, context }) => {
 
   await page.getByRole('button', { name: 'Edit Biscuit' }).click();
   await page.getByLabel('Change photo').setInputFiles(await photo(page, 'b.jpg', 'red'));
+  await cropDone(page);
   await save(page);
   await expect.poll(() => server.photos.size === 1 && !server.photos.has(first)).toBe(true);
 });
@@ -213,4 +219,113 @@ test('carries on when the answer to an upload got lost', async ({ page, context 
   await expect(page.getByText('Saved on this device.')).toBeHidden();
   await expect.poll(() => page.evaluate(() => Object.keys(localStorage).some((key) => key.includes('photo-jobs')))).toBe(false);
   expect(server.photos.size).toBe(1);
+});
+
+/** A wide photo in three equal bands: red, green and blue. */
+async function bands(page: Page) {
+  const data = await page.evaluate(() => {
+    const canvas = document.createElement('canvas');
+    canvas.width = 3000;
+    canvas.height = 1000;
+    const context = canvas.getContext('2d')!;
+    ['red', 'lime', 'blue'].forEach((color, i) => {
+      context.fillStyle = color;
+      context.fillRect(i * 1000, 0, 1000, 1000);
+    });
+    return canvas.toDataURL('image/jpeg').split(',')[1];
+  });
+  return { name: 'bands.jpg', mimeType: 'image/jpeg', buffer: Buffer.from(data, 'base64') };
+}
+
+/** The size of a saved photo, and the main color near its left edge, middle and right edge. */
+const look = (page: Page, jpeg: Buffer) =>
+  page.evaluate(async (data) => {
+    const image = new Image();
+    image.src = `data:image/jpeg;base64,${data}`;
+    await image.decode();
+    const canvas = document.createElement('canvas');
+    canvas.width = image.naturalWidth;
+    canvas.height = image.naturalHeight;
+    const context = canvas.getContext('2d')!;
+    context.drawImage(image, 0, 0);
+    const colors = [0.05, 0.5, 0.95].map((x) => {
+      const [red, green, blue] = context.getImageData(canvas.width * x, canvas.height / 2, 1, 1).data;
+      return red > 128 ? 'red' : green > 128 ? 'green' : blue > 128 ? 'blue' : 'other';
+    });
+    return { size: [canvas.width, canvas.height], colors };
+  }, jpeg.toString('base64'));
+
+async function openCrop(page: Page) {
+  await page.getByRole('button', { name: 'Dogs', exact: true }).click();
+  await page.getByRole('button', { name: 'Add a dog' }).click();
+  await page.getByLabel('Name').fill('Biscuit');
+  await page.getByLabel('Add photo', { exact: true }).setInputFiles(await bands(page));
+  await expect(cropSheet(page)).toBeVisible();
+}
+
+async function drag(page: Page, byX: number) {
+  const box = (await page.locator('#crop-stage').boundingBox())!;
+  const [x, y] = [box.x + box.width / 2, box.y + box.height / 2];
+  await page.mouse.move(x, y);
+  await page.mouse.down();
+  await page.mouse.move(x + byX, y, { steps: 5 });
+  await page.mouse.up();
+}
+
+test('a dog photo can be moved before it is saved, and again afterwards', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await openCrop(page);
+  await drag(page, 2000); // further than the photo goes, so it stops at its left edge
+  await cropDone(page);
+  await page.getByRole('button', { name: 'Adjust photo' }).click();
+  await cropDone(page); // still where it was left
+  await save(page);
+  await expect.poll(() => server.photos.size).toBe(1);
+  expect(await look(page, [...server.photos.values()][0])).toEqual({ size: [512, 512], colors: ['red', 'red', 'red'] });
+});
+
+test('a dog photo can be zoomed, and moved with the keyboard', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await openCrop(page);
+  await page.locator('#crop-stage').focus();
+  for (let i = 0; i < 10; i++) await page.keyboard.press('ArrowRight');
+  await cropSheet(page).getByLabel('Zoom').fill('400');
+  await cropDone(page);
+  await save(page);
+  await expect.poll(() => server.photos.size).toBe(1);
+  // Ten steps move half the photo's width, to the edge between green and blue.
+  expect(await look(page, [...server.photos.values()][0])).toMatchObject({ colors: ['green', expect.any(String), 'blue'] });
+});
+
+test('two fingers zoom a dog photo', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await continueAsGuest(page);
+  await openCrop(page);
+  await page.locator('#crop-stage').evaluate((stage) => {
+    const { left, top } = stage.getBoundingClientRect();
+    const send = (type: string, pointerId: number, x: number) =>
+      stage.dispatchEvent(
+        new PointerEvent(type, { pointerId, pointerType: 'touch', clientX: left + x, clientY: top + 100, bubbles: true }),
+      );
+    send('pointerdown', 11, 80);
+    send('pointerdown', 12, 120);
+    send('pointermove', 12, 160);
+    send('pointerup', 11, 80);
+    send('pointerup', 12, 160);
+  });
+  await expect(cropSheet(page).getByLabel('Zoom')).toHaveValue('200');
+});
+
+test('cancelling leaves the dog photo as it was', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await continueAsGuest(page);
+  await openCrop(page);
+  await cropSheet(page).getByRole('button', { name: 'Cancel' }).click();
+  await expect(page.getByText('Add photo', { exact: true })).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Adjust photo' })).toBeHidden();
+  await save(page);
+  await expect(page.getByRole('button', { name: 'Edit Biscuit' })).toBeVisible();
+  await expect(page.locator('#dogs .avatar img')).toHaveCount(0);
 });
