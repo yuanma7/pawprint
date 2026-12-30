@@ -384,6 +384,13 @@ input[type='time'] {
   text-underline-offset: 4px;
 }
 
+/* Under the two sign-in buttons */
+.guest-button {
+  display: block;
+  width: 100%;
+  margin: 8px 0 -12px;
+}
+
 /* This week */
 .week {
   display: flex;

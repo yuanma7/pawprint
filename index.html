@@ -91,6 +91,7 @@
         <p id="sign-in-error" class="error" role="alert" hidden></p>
         <button type="submit" id="auth-submit" form="sign-in-form" class="submit"></button>
         <button type="button" id="auth-other" class="secondary"></button>
+        <button type="button" id="continue-as-guest" class="text-button guest-button">Continue as a guest</button>
       </div>
     </main>
 
@@ -160,13 +161,17 @@
               <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-person" /></svg>
             </span>
             <div>
-              <h2>Signed in as</h2>
+              <h2 id="account-title"></h2>
               <p id="account-email"></p>
             </div>
           </div>
           <p id="account-waiting" class="account-waiting" hidden></p>
         </main>
         <div class="actions">
+          <div id="guest-actions">
+            <button type="button" id="guest-create" class="submit">Create account</button>
+            <button type="button" id="guest-sign-in" class="secondary">Sign in</button>
+          </div>
           <button type="button" id="sign-out" class="submit">Sign out</button>
         </div>
       </div>

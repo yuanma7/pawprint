@@ -356,3 +356,75 @@ test('uploads an edit made while the walk was still uploading', async ({ page, c
   await expect(page.getByRole('listitem')).toHaveCount(1);
   await expect(page.getByRole('listitem')).toContainText('Second version');
 });
+
+async function continueAsGuest(page: Page) {
+  await page.goto('/');
+  await page.getByRole('button', { name: 'Continue as a guest' }).click();
+  await expect(page.getByText('No walks logged yet')).toBeVisible();
+}
+
+test('a guest can log walks without an account', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await continueAsGuest(page);
+  await logWalk(page, 'Just trying it');
+  await expect(page.getByRole('listitem')).toContainText('Just trying it');
+
+  // A guest isn't asked to sign in again, and nothing leaves the device.
+  await page.reload();
+  await expect(page.getByRole('listitem')).toContainText('Just trying it');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByText('Your walks are only on this device')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Sign out' })).toBeHidden();
+  expect(notes(server)).toEqual([]);
+});
+
+test("a guest's walks move into their account when they sign in", async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await continueAsGuest(page);
+  await logWalk(page, 'Logged as a guest');
+
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Sign in', exact: true }).click();
+  await expect(page.getByText('Walks already on this device will be added')).toBeVisible();
+  await signIn(page, 'walk-the-dog');
+  await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
+  await expect(page.getByRole('listitem')).toContainText('Logged as a guest');
+  await expect.poll(() => notes(server)).toEqual(['Logged as a guest']);
+
+  // Signing out ends at the sign-in screen, not back in guest mode.
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByText(USER.email)).toBeVisible();
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('a guest can confirm a new account from the email', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await continueAsGuest(page);
+  await logWalk(page, 'Before the account');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await page.getByLabel('Email').fill('new@example.com');
+  await page.getByLabel('Password').fill('long enough');
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+
+  // They can carry on as a guest until the email arrives.
+  await page.getByRole('button', { name: 'Continue as a guest' }).click();
+  await expect(page.getByRole('listitem')).toContainText('Before the account');
+  await page.goto('about:blank');
+  await openLink(page);
+  await expect.poll(() => notes(server)).toEqual(['Before the account']);
+});
+
+test('a guest can go back from the sign-in screen', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await continueAsGuest(page);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible();
+  await page.goBack();
+  await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
+});
