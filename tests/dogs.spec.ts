@@ -31,8 +31,7 @@ test('adds a dog with a birthday, and changes it', async ({ page }) => {
   await page.reload();
   await tab(page, 'Dogs');
   const card = page.getByRole('button', { name: 'Edit Biscuit' });
-  await expect(card).toContainText('Beagle');
-  await expect(card).toContainText('4 years old');
+  await expect(card).toContainText('Beagle, 4 years old');
 
   await card.click();
   await page.getByLabel('Name').fill('Biscuit Bear');
@@ -117,4 +116,9 @@ test('the browser forward button does not open an empty form', async ({ page }) 
   await page.getByRole('button', { name: 'Log walk' }).click();
   await page.goBack();
   await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
+});
+
+test('asks for the details a dog is missing', async ({ page }) => {
+  await addDog(page, 'Biscuit');
+  await expect(page.getByRole('button', { name: 'Edit Biscuit' })).toContainText('Add breed and birthday');
 });

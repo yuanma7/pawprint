@@ -1,4 +1,4 @@
-import { daysAgo, minutesAgo, timeLabel, timeNow } from './dates';
+import { daysAgo, minutesAgo, timeNow } from './dates';
 import { byId, closeOnBackdrop } from './dom';
 
 export interface Start {
@@ -24,7 +24,6 @@ let face: keyof typeof FACES = 'hour';
 let hours = 12; // 0 to 23
 let minutes = 0;
 let date = '';
-let length = 0; // minutes walked, to say when the walk ends
 let turning = false;
 let onPick: (start: Start) => void = () => {};
 
@@ -67,13 +66,7 @@ function render(): void {
   byId('time-pm').setAttribute('aria-pressed', String(hours >= 12));
 
   const isFuture = date === daysAgo(0) && time() > timeNow();
-  const end = hours * 60 + minutes + length;
-  const endLabel = timeLabel(`${pad(Math.floor(end / 60) % 24)}:${pad(end % 60)}`);
-  byId('time-hint').textContent = isFuture
-    ? 'This time hasn’t happened yet.'
-    : length > 0
-      ? `${length} min walk, ends ${endLabel}`
-      : '';
+  byId('time-hint').textContent = isFuture ? 'This time hasn’t happened yet.' : '';
   doneButton.disabled = isFuture;
 }
 
@@ -141,11 +134,10 @@ byId('time-cancel').addEventListener('click', () => sheet.close());
 closeOnBackdrop(sheet);
 
 /** Opens the clock. Nothing changes until Done or one of the shortcuts is tapped. */
-export function openTimeSheet(start: Start, minutesWalked: number, pick: (start: Start) => void): void {
+export function openTimeSheet(start: Start, pick: (start: Start) => void): void {
   // An older walk may have no time, so the clock then begins at noon.
   [hours, minutes] = (start.time ?? '12:00').split(':').map(Number);
   date = start.date;
-  length = Number.isInteger(minutesWalked) && minutesWalked > 0 ? minutesWalked : 0;
   onPick = pick;
   turning = false;
   byId('time-today').hidden = date !== daysAgo(0);

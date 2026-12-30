@@ -40,7 +40,7 @@ function walkItem(walk: Walk, everyDog: Dog[]): HTMLLIElement {
   }
   if (walk.note) info.append(line('walk-note', walk.note));
 
-  button.append(info, line('walk-minutes', `${walk.minutes} min`));
+  button.append(info, line('walk-minutes', durationLabel(walk.minutes)));
   item.append(button);
   return item;
 }
@@ -68,7 +68,9 @@ function renderWeek(walks: Walk[]): void {
   const most = Math.max(60, ...perDay);
 
   byId('week-total').textContent = durationLabel(total);
-  byId('week-count').textContent = thisWeek.length === 1 ? '1 walk' : `${thisWeek.length} walks`;
+  byId('week').hidden = walks.length === 0;
+  byId('week-count').textContent =
+    thisWeek.length === 0 ? 'No walks yet' : thisWeek.length === 1 ? '1 walk' : `${thisWeek.length} walks`;
 
   // With several dogs, show how long each one walked instead of each day.
   const dogs = loadDogs();

@@ -190,13 +190,13 @@ h2 {
   padding: 24px 24px 20px;
 }
 
-.field.time-field {
+.field.side-field {
   flex-direction: row;
   align-items: center;
   justify-content: space-between;
 }
 
-.time-field .field-button {
+.side-field .field-button {
   width: 180px;
   font-size: 18px;
   font-weight: 700;
@@ -244,12 +244,14 @@ h2 {
 }
 
 .duration {
+  flex: none;
   display: flex;
   align-items: center;
-  gap: 8px;
-  padding: 8px;
+  width: 180px;
+  height: 56px;
+  padding: 4px;
   background: var(--butter);
-  border-radius: 44px;
+  border-radius: 20px;
 }
 
 .duration button {
@@ -257,10 +259,15 @@ h2 {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 72px;
-  height: 72px;
+  width: 48px;
+  height: 48px;
   background: var(--marigold);
-  border-radius: 36px;
+  border-radius: 16px;
+}
+
+.duration button svg {
+  width: 24px;
+  height: 24px;
 }
 
 .duration svg {
@@ -272,11 +279,11 @@ h2 {
 .duration input {
   flex: 1;
   min-width: 0;
-  height: 72px;
+  height: 48px;
   background: transparent;
-  border-radius: 20px;
+  border-radius: 16px;
   font-family: var(--display);
-  font-size: 52px;
+  font-size: 24px;
   font-weight: 700;
   text-align: center;
   appearance: textfield;
@@ -355,30 +362,31 @@ h2 {
 }
 
 .avatar-pick {
-  width: 56px;
-  height: 56px;
-  border-radius: 28px;
+  position: relative;
+  width: 36px;
+  height: 36px;
+  border-radius: 18px;
 }
 
 .avatar-card {
-  width: 112px;
-  height: 112px;
-  border-radius: 20px;
+  width: 72px;
+  height: 72px;
+  border-radius: 36px;
 }
 
 .dog-picks {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  display: flex;
+  flex-wrap: wrap;
   gap: 8px;
 }
 
 .dog-picks button {
-  position: relative;
   display: flex;
-  flex-direction: column;
   align-items: center;
   gap: 8px;
-  padding: 12px 4px;
+  max-width: 100%;
+  height: 56px;
+  padding: 0 12px 0 8px;
   background: var(--butter);
   border-radius: 20px;
 }
@@ -388,20 +396,21 @@ h2 {
   color: var(--white);
 }
 
-.dog-picks button[aria-pressed='true']::after {
+.dog-picks button[aria-pressed='true'] .avatar::after {
   position: absolute;
-  top: 6px;
-  right: 6px;
-  width: 24px;
-  height: 24px;
-  background: var(--bark);
-  border-radius: 12px;
-  content: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='-3 -3 30 30' fill='none' stroke='white' stroke-width='3.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l5 5 9-11'/%3E%3C/svg%3E");
+  right: -4px;
+  bottom: -4px;
+  width: 20px;
+  height: 20px;
+  background: var(--white)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b1b0e' stroke-width='4' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M5 12.5l4.5 4.5L19 7.5'/%3E%3C/svg%3E")
+    center / 14px no-repeat;
+  border-radius: 10px;
+  content: '';
 }
 
 .pick-name {
-  max-width: 100%;
-  padding: 0 4px;
+  min-width: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -422,9 +431,9 @@ h2 {
 .dogs button {
   display: flex;
   align-items: center;
-  gap: 20px;
+  gap: 12px;
   width: 100%;
-  padding: 12px 48px 12px 12px;
+  padding: 12px 56px 12px 12px;
   background: var(--butter)
     url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b1b0e' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E")
     right 20px center / 24px no-repeat;
@@ -449,13 +458,8 @@ h2 {
   line-height: 1.2;
 }
 
-.dog-breed {
+.dog-about {
   margin-top: 4px;
-  font-size: 17px;
-  line-height: 24px;
-}
-
-.dog-age {
   color: var(--saddle);
   font-size: 16px;
   line-height: 24px;
@@ -720,20 +724,22 @@ h2 {
 }
 
 .walks {
-  margin: 4px 0 0;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 0;
   padding: 0;
   list-style: none;
 }
 
 .walks button {
   display: flex;
-  align-items: flex-start;
+  align-items: center;
   gap: 12px;
   width: 100%;
-  min-height: 48px;
-  padding: 12px 0;
-  background: transparent;
-  border-radius: 8px;
+  padding: 12px 52px 12px 20px;
+  background: var(--butter) url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b1b0e' stroke-width='3' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M9 5l7 7-7 7'/%3E%3C/svg%3E") right 20px center / 24px no-repeat;
+  border-radius: 28px;
   text-align: left;
 }
 
@@ -845,7 +851,7 @@ h2 {
   flex: none;
   display: flex;
   justify-content: center;
-  padding: 0 0 12px;
+  padding: 4px 0;
   background: var(--white);
 }
 
@@ -854,22 +860,23 @@ h2 {
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  gap: 4px;
+  gap: 2px;
   width: 96px;
-  height: 64px;
+  height: 52px;
   background: transparent;
   color: var(--saddle);
   font-size: 15px;
   font-weight: 700;
+  line-height: 18px;
 }
 
 .tabs span {
   display: flex;
   align-items: center;
   justify-content: center;
-  width: 64px;
-  height: 32px;
-  border-radius: 16px;
+  width: 48px;
+  height: 28px;
+  border-radius: 14px;
 }
 
 .tabs svg {
@@ -886,6 +893,10 @@ h2 {
 }
 
 /* Bottom bar */
+#sign-out {
+  margin-top: 0;
+}
+
 .actions {
   position: relative;
   z-index: 1;
@@ -1112,12 +1123,22 @@ h2 {
 }
 
 /* Start time clock */
+.time-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.time-head h2 {
+  flex: none;
+}
+
 .time-hint {
-  min-height: 24px;
-  margin-top: 4px;
-  color: var(--saddle);
-  font-size: 17px;
+  font-size: 16px;
+  font-weight: 600;
   line-height: 24px;
+  text-align: right;
 }
 
 .time-label {
@@ -1310,6 +1331,11 @@ h2 {
 }
 
 @media (max-width: 359px) {
+  /* Leaves room for the bars. */
+  .avatar-week {
+    display: none;
+  }
+
   .time-agos button {
     font-size: 15px;
     white-space: nowrap;
