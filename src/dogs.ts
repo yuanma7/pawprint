@@ -7,6 +7,7 @@ export interface Dog {
   name: string;
   breed: string;
   birthday: string | null; // YYYY-MM-DD
+  photo?: string | null; // id
   gone?: boolean; // deleted, but kept so that past walks still show the name
   createdAt: number;
   synced?: boolean; // the database has it

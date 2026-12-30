@@ -1,6 +1,7 @@
 import { isAuthError, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
 import { byId } from './dom';
 import { adoptLocalDogs, forgetDogs, readDogs, waitingDogs } from './dogs';
+import { adoptLocalPhotos, forgetPhotos, waitingPhotos } from './photos';
 import { goTo } from './screens';
 import { linkFailed, openedFromLink, resettingPassword, supabase } from './supabase';
 import { sync } from './sync';
@@ -137,6 +138,7 @@ function setAccount(next: Account | null): void {
   useAccount(next?.id ?? null);
   if (next) {
     localStorage.setItem(ACCOUNT_KEY, JSON.stringify(next));
+    adoptLocalPhotos(next.id);
     adoptLocalDogs(next.id);
     adoptLocalWalks(next.id);
     passwordInput.value = '';
@@ -295,10 +297,12 @@ export function renderAccount(): void {
   }
   const walks = waitingCount(account.id);
   const dogs = waitingDogs(account.id);
-  const waiting = walks + dogs;
+  const photos = waitingPhotos(account.id);
+  const waiting = walks + dogs + photos;
   const what = [
     walks > 0 ? `${walks} ${walks === 1 ? 'walk' : 'walks'}` : '',
     dogs > 0 ? `${dogs} ${dogs === 1 ? 'dog' : 'dogs'}` : '',
+    photos > 0 ? `${photos} ${photos === 1 ? 'photo' : 'photos'}` : '',
   ]
     .filter(Boolean)
     .join(' and ');
@@ -318,6 +322,7 @@ signOutButton.addEventListener('click', async () => {
   await supabase.auth.signOut({ scope: 'local' });
   forgetAccount(id);
   forgetDogs(id);
+  await forgetPhotos();
   if (account) setAccount(null); // unless Supabase's own sign-out message came first
   signOutButton.disabled = false;
 });

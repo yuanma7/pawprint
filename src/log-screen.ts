@@ -5,6 +5,8 @@ import { dateLabel, daysAgo, durationLabel, minutesAgo, shortDate, timeLabel, ti
 import { openNewDog } from './dog-screens';
 import { byId } from './dom';
 import { allDogs, loadDogs, type Dog } from './dogs';
+import { chosenPhotos, closePhotos, setPhotos, startPhotoField } from './photo-field';
+import { dropPhotos, keepDrafts } from './photos';
 import { currentPlace, setPlace, startPlaceField } from './place-field';
 import { goBack, goTo, onScreen } from './screens';
 import { openTimeSheet } from './time-sheet';
@@ -30,6 +32,7 @@ let time: string | null = null; // walks logged before start times were added ha
 let picked = new Set<string>(); // ids of the dogs that came
 let removeMap: () => void = () => {};
 let mapRequest = 0;
+let saving = false;
 let onChange: () => void = () => {};
 
 function renderDate(): void {
@@ -63,7 +66,7 @@ function dogButton(dog: Dog): HTMLButtonElement {
   const name = document.createElement('span');
   name.className = 'pick-name';
   name.textContent = dog.name;
-  button.append(avatar('avatar-pick'), name);
+  button.append(avatar('avatar-pick', dog.photo), name);
   button.setAttribute('aria-pressed', String(picked.has(dog.id)));
   button.addEventListener('click', () => {
     if (!picked.delete(dog.id)) picked.add(dog.id);
@@ -82,7 +85,7 @@ function renderDogPicks(): void {
 
 function showError(message: string): void {
   errorText.textContent = message;
-  errorText.hidden = false;
+  errorText.hidden = message === '';
 }
 
 function clearError(): void {
@@ -145,6 +148,7 @@ function open(walk: Walk | null): void {
   picked = new Set(walk ? walk.dogs : dogs.length === 1 ? [dogs[0].id] : []);
   minutesInput.value = String(walk?.minutes ?? DEFAULT_MINUTES);
   noteInput.value = walk?.note ?? '';
+  setPhotos(walk?.photos ?? []);
   byId('log-title').textContent = walk ? 'Edit walk' : 'Log walk';
   byId('delete-walk').hidden = walk === null;
   renderDate();
@@ -181,8 +185,9 @@ minutesInput.addEventListener('input', clearError);
 noteInput.addEventListener('input', fitNote);
 byId('back').addEventListener('click', goBack);
 
-form.addEventListener('submit', (event) => {
+form.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (saving) return;
 
   const dogs = dogsToPick()
     .map((dog) => dog.id)
@@ -208,27 +213,37 @@ form.addEventListener('submit', (event) => {
   }
 
   const details = { date, time, minutes, note: noteInput.value.trim(), place: currentPlace(), dogs };
-  const isNew = editing === null;
+  const walk = editing;
+  let photos: string[];
   let id: string;
+  saving = true;
   try {
-    if (editing) {
-      id = editing.id;
-      updateWalk({ ...editing, ...details });
+    const chosen = await chosenPhotos();
+    if (!chosen) return;
+    photos = chosen;
+    await keepDrafts(photos);
+    if (walk) {
+      id = walk.id;
+      updateWalk({ ...walk, ...details, photos });
+      dropPhotos((walk.photos ?? []).filter((photo) => !photos.includes(photo)));
     } else {
-      id = addWalk(details).id;
+      id = addWalk({ ...details, photos }).id;
     }
   } catch {
     showError("This walk couldn't be saved. Check that your browser allows site storage.");
     return;
+  } finally {
+    saving = false;
   }
 
   goTo('walks');
   onChange();
   const undo = () => {
     removeWalk(id);
+    dropPhotos(photos);
     onChange();
   };
-  showToast(isNew ? 'Walk logged' : 'Walk updated', isNew ? undo : null);
+  showToast(walk ? 'Walk updated' : 'Walk logged', walk ? null : undo);
 });
 
 byId('delete-walk').addEventListener('click', () => {
@@ -237,6 +252,7 @@ byId('delete-walk').addEventListener('click', () => {
   const text = `${walk.place?.name ?? 'Walk'}, ${dateLabel(walk.date)}, ${durationLabel(walk.minutes)}. You can’t undo this.`;
   confirmDelete('Delete this walk?', text, 'Delete walk', () => {
     removeWalk(walk.id);
+    dropPhotos(walk.photos ?? []);
     goTo('walks');
     onChange();
     showToast('Walk deleted');
@@ -246,6 +262,7 @@ byId('delete-walk').addEventListener('click', () => {
 /** Sets up the screen. The listener runs after a walk is added, changed or deleted here. */
 export function startLogScreen(listener: () => void): void {
   onChange = listener;
+  startPhotoField(showError);
   // Search for places near the last one that has a position.
   startPlaceField(
     () => loadWalks().find((walk) => walk.place?.lat !== undefined)?.place ?? null,
@@ -253,6 +270,7 @@ export function startLogScreen(listener: () => void): void {
   );
   onScreen((screen, previous) => {
     if (previous === 'log') hideMap();
+    if (screen === 'walks') closePhotos();
     if (screen === 'log' && previous === 'dog') {
       renderDogPicks();
       void showMap();

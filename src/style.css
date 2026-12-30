@@ -333,14 +333,171 @@ h2 {
   font-weight: 600;
 }
 
+/* Photos. The file inputs lie over their labels, so that the whole area can be tapped. */
+.dog-photo {
+  position: relative;
+  align-self: center;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 12px;
+  border-radius: 20px;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.dog-photo input,
+.add-shots input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.dog-photo:focus-within:has(:focus-visible),
+.add-shots:focus-within:has(:focus-visible) {
+  outline: 3px solid var(--signal-blue);
+  outline-offset: 2px;
+}
+
+.shots {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.shots[aria-busy='true'] {
+  opacity: 0.6;
+}
+
+.shot {
+  position: relative;
+  height: 84px;
+}
+
+.shot-open {
+  position: relative;
+  width: 100%;
+  height: 100%;
+  background: var(--butter);
+  border-radius: 20px;
+}
+
+.shot-remove {
+  position: absolute;
+  top: 0;
+  right: 0;
+  display: flex;
+  align-items: flex-start;
+  justify-content: flex-end;
+  width: 44px;
+  height: 44px;
+  padding: 6px;
+  background: transparent;
+  border-radius: 20px;
+}
+
+.shot-remove span {
+  width: 24px;
+  height: 24px;
+  background: var(--white)
+    url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='%232b1b0e' stroke-width='4' stroke-linecap='round'%3E%3Cpath d='M6 6l12 12M18 6L6 18'/%3E%3C/svg%3E")
+    center / 16px no-repeat;
+  border-radius: 12px;
+}
+
+.add-shots {
+  position: relative;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 84px;
+  background: var(--butter);
+  border-radius: 20px;
+  color: var(--bark);
+  font-size: 17px;
+}
+
+.add-shots .icon {
+  width: 28px;
+  height: 28px;
+}
+
+.add-shots span {
+  display: none;
+  color: var(--saddle);
+}
+
+.shots.is-empty .add-shots {
+  grid-column: 1 / -1;
+  justify-content: flex-start;
+  height: 56px;
+  padding: 0 20px;
+}
+
+.shots.is-empty .add-shots .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.shots.is-empty .add-shots span {
+  display: inline;
+}
+
+.photo-viewer {
+  width: 100%;
+  max-width: 480px;
+  max-height: 100%;
+  margin: auto;
+  padding: 16px;
+  border: 0;
+  background: transparent;
+}
+
+.photo-viewer img {
+  display: block;
+  width: 100%;
+  min-height: 120px;
+  max-height: calc(100vh - 116px);
+  max-height: calc(100dvh - 116px);
+  border-radius: 20px;
+  object-fit: contain;
+}
+
+.photo-viewer::backdrop {
+  background: rgb(43 27 14 / 85%);
+}
+
 /* Dogs */
 .avatar {
+  position: relative;
   flex: none;
   display: flex;
   align-items: center;
   justify-content: center;
   background: var(--marigold);
   color: var(--bark);
+}
+
+.avatar img,
+.shot-open img,
+.walk-shot img {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: cover;
+}
+
+.avatar-form {
+  width: 112px;
+  height: 112px;
+  border-radius: 56px;
 }
 
 .avatar svg {
@@ -769,6 +926,22 @@ h2 {
 
 .walk-note {
   overflow-wrap: anywhere;
+}
+
+.walk-side {
+  flex: none;
+  display: flex;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.walk-shot {
+  position: relative;
+  width: 52px;
+  height: 52px;
+  background: var(--white);
+  border-radius: 16px;
 }
 
 .walk-minutes {

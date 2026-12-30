@@ -4,7 +4,8 @@ import { confirmDelete } from './confirm-delete';
 import { ageLabel, longDate } from './dates';
 import { byId } from './dom';
 import { loadDogs, saveDog, type Dog } from './dogs';
-import { goBack, goTo } from './screens';
+import { discardDrafts, draftPhoto, dropPhotos, keepDrafts } from './photos';
+import { goBack, goTo, onScreen } from './screens';
 import { hideToast, showToast } from './toast';
 
 const form = byId<HTMLFormElement>('screen-dog');
@@ -15,6 +16,10 @@ const errorText = byId('dog-error');
 
 let editing: Dog | null = null; // null while adding a dog
 let birthday: string | null = null;
+let photo: string | null = null;
+let opened = 0; // changes each time the form opens, so that a late photo isn't added to another dog
+let choosing: Promise<void> = Promise.resolve();
+let saving = false;
 let onAdded: ((dog: Dog) => void) | null = null; // set when a walk is waiting for the dog
 let onChange: () => void = () => {};
 
@@ -38,7 +43,7 @@ function dogCard(dog: Dog): HTMLLIElement {
   const button = document.createElement('button');
   button.type = 'button';
   button.setAttribute('aria-label', `Edit ${dog.name}`);
-  button.append(avatar('avatar-card'), info);
+  button.append(avatar('avatar-card', dog.photo), info);
   button.addEventListener('click', () => open(dog, null));
 
   const item = document.createElement('li');
@@ -60,6 +65,24 @@ function renderBirthday(): void {
   birthdayButton.setAttribute('aria-label', birthday ? `Birthday ${text}, change` : 'Choose a birthday');
 }
 
+function renderPhoto(): void {
+  byId('dog-photo').replaceChildren(avatar('avatar-form', photo));
+  byId('dog-photo-text').textContent = photo ? 'Change photo' : 'Add photo';
+}
+
+async function choosePhoto(file: File): Promise<void> {
+  const current = opened;
+  try {
+    const id = await draftPhoto(file, 'dog');
+    if (opened !== current) return;
+    photo = id;
+    showError('');
+    renderPhoto();
+  } catch {
+    if (opened === current) showError("That photo couldn't be opened. Try a different one.");
+  }
+}
+
 function showError(message: string): void {
   errorText.textContent = message;
   errorText.hidden = message === '';
@@ -75,6 +98,11 @@ function open(dog: Dog | null, added: ((dog: Dog) => void) | null): void {
   birthday = dog?.birthday ?? null;
   byId('dog-title').textContent = dog ? `Edit ${dog.name}` : 'Add a dog';
   byId('delete-dog').hidden = dog === null;
+  // A walk being logged may have unsaved photos of its own, so only a dog's own form clears them.
+  if (!added) discardDrafts();
+  opened += 1;
+  photo = dog?.photo ?? null;
+  renderPhoto();
   renderBirthday();
   goTo('dog');
   byId('dog-panel').scrollTop = 0;
@@ -88,6 +116,12 @@ export function openNewDog(added: ((dog: Dog) => void) | null = null): void {
 byId('new-dog').addEventListener('click', () => openNewDog());
 byId('dog-back').addEventListener('click', goBack);
 nameInput.addEventListener('input', () => showError(''));
+const photoInput = byId<HTMLInputElement>('dog-photo-input');
+photoInput.addEventListener('change', () => {
+  const file = photoInput.files?.[0];
+  photoInput.value = '';
+  if (file) choosing = choosing.then(() => choosePhoto(file));
+});
 birthdayButton.addEventListener('click', () =>
   openCalendar(
     birthday,
@@ -99,8 +133,9 @@ birthdayButton.addEventListener('click', () =>
   ),
 );
 
-form.addEventListener('submit', (event) => {
+form.addEventListener('submit', async (event) => {
   event.preventDefault();
+  if (saving) return;
   const name = nameInput.value.trim();
   if (!name) {
     showError('Enter your dog’s name.');
@@ -108,12 +143,21 @@ form.addEventListener('submit', (event) => {
     return;
   }
 
+  const current = opened;
+  const oldPhoto = editing?.photo;
   let dog: Dog;
+  saving = true;
   try {
-    dog = saveDog({ ...editing, name, breed: breedInput.value.trim(), birthday });
+    await choosing;
+    if (opened !== current) return; // they left while the photo was being prepared
+    if (photo) await keepDrafts([photo]);
+    dog = saveDog({ ...editing, name, breed: breedInput.value.trim(), birthday, photo });
+    if (oldPhoto && oldPhoto !== photo) dropPhotos([oldPhoto]);
   } catch {
     showError("Your dog couldn't be saved. Check that your browser allows site storage.");
     return;
+  } finally {
+    saving = false;
   }
   onAdded?.(dog);
   goBack();
@@ -140,4 +184,7 @@ byId('delete-dog').addEventListener('click', () => {
 /** The listener runs after a dog is added, changed or deleted here. */
 export function startDogScreens(listener: () => void): void {
   onChange = listener;
+  onScreen((_, previous) => {
+    if (previous === 'dog') opened += 1;
+  });
 }

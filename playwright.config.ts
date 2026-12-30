@@ -24,7 +24,7 @@ export default defineConfig({
     },
     {
       name: 'with-account',
-      testMatch: 'account.spec.ts',
+      testMatch: ['account.spec.ts', 'photos.spec.ts'],
       use: { ...phone, baseURL: 'http://localhost:4174' },
     },
   ],
