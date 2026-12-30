@@ -355,9 +355,18 @@ h2 {
   height: 24px;
 }
 
-.dog-photo-field .text-button {
-  align-self: center;
-  margin: 0 0 -12px;
+.dog-photo-links {
+  display: flex;
+  gap: 24px;
+  margin-bottom: -12px;
+}
+
+.dog-photo-links:not(:has(button:not([hidden]))) {
+  display: none;
+}
+
+.dog-photo-links .text-button {
+  margin: 0;
 }
 
 /* Moving and zooming a dog's photo. The shade around the circle is a very wide shadow. */

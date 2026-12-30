@@ -329,3 +329,29 @@ test('cancelling leaves the dog photo as it was', async ({ page, context }) => {
   await expect(page.getByRole('button', { name: 'Edit Biscuit' })).toBeVisible();
   await expect(page.locator('#dogs .avatar img')).toHaveCount(0);
 });
+
+test('a dog photo can be removed, but only once it is saved', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await openCrop(page);
+  await cropDone(page);
+  await save(page);
+  await expect.poll(() => server.photos.size).toBe(1);
+
+  // Going back without saving keeps it.
+  const remove = page.getByRole('button', { name: 'Remove photo' });
+  await page.getByRole('button', { name: 'Edit Biscuit' }).click();
+  await remove.click();
+  await expect(page.getByText('Add photo', { exact: true })).toBeVisible();
+  await expect(remove).toBeHidden();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await isDrawn(page, '#dogs .avatar img');
+  expect(server.photos.size).toBe(1);
+
+  await page.getByRole('button', { name: 'Edit Biscuit' }).click();
+  await remove.click();
+  await save(page);
+  await expect(page.locator('#dogs .avatar img')).toHaveCount(0);
+  await expect.poll(() => server.photos.size).toBe(0);
+  await expect.poll(() => [...server.dogs.values()][0].photo_id).toBeNull();
+});
