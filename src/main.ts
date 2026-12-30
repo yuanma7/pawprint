@@ -3,6 +3,8 @@ import { startAccount } from './account';
 import { openCalendar } from './calendar';
 import { dateLabel, daysAgo, shortDate, startOfWeek, timeLabel, timeNow } from './dates';
 import { byId, closeOnBackdrop } from './dom';
+import { clearPlace, currentPlace, startPlaceField } from './place-field';
+import type { Place } from './places';
 import { isWaiting, onSync, sync } from './sync';
 import { addWalk, loadWalks, removeWalk, type Walk } from './walks';
 
@@ -20,6 +22,7 @@ const noteInput = byId<HTMLTextAreaElement>('note');
 const errorText = byId('error');
 const loggedBar = byId('logged');
 const walkSheet = byId<HTMLDialogElement>('walk-sheet');
+const walkMap = byId('walk-map');
 
 // null means today, so the form stays right if the app is left open past midnight.
 let pickedDate: string | null = null;
@@ -27,6 +30,7 @@ let pickedDate: string | null = null;
 let pickedTime: string | null = null;
 let lastWalkId: string | null = null;
 let openWalkId: string | null = null;
+let removeMap: () => void = () => {};
 let undoTimer: number | undefined;
 
 function renderDate(): void {
@@ -69,6 +73,13 @@ function walkItem(walk: Walk): HTMLLIElement {
   date.textContent = whenLabel(walk);
   info.append(date);
 
+  if (walk.place) {
+    const place = document.createElement('span');
+    place.className = 'walk-place';
+    place.textContent = walk.place.name;
+    info.append(place);
+  }
+
   if (walk.note) {
     const note = document.createElement('span');
     note.className = 'walk-note';
@@ -85,13 +96,36 @@ function walkItem(walk: Walk): HTMLLIElement {
   return item;
 }
 
+async function showMap(id: string, { lat, lng }: Place): Promise<void> {
+  if (lat === undefined || lng === undefined) return;
+  walkMap.hidden = false;
+  try {
+    const { drawMap } = await import('./map');
+    // The sheet may have been closed, or another walk opened, while the map was loading.
+    if (!walkSheet.open || openWalkId !== id) return;
+    removeMap();
+    removeMap = drawMap(walkMap, lat, lng, () => {
+      walkMap.hidden = true;
+    });
+  } catch (error) {
+    console.warn('Could not show the map', error);
+    if (openWalkId === id) walkMap.hidden = true;
+  }
+}
+
 function openWalk(walk: Walk): void {
   openWalkId = walk.id;
   byId('walk-title').textContent = whenLabel(walk);
   byId('walk-minutes').textContent = `${walk.minutes} ${walk.minutes === 1 ? 'minute' : 'minutes'}`;
+  byId('walk-place').textContent = walk.place?.name ?? '';
+  byId('walk-place').hidden = !walk.place;
+  byId('walk-address').textContent = walk.place?.address ?? '';
+  byId('walk-address').hidden = !walk.place?.address;
   byId('walk-note').textContent = walk.note;
   byId('walk-note').hidden = !walk.note;
+  walkMap.hidden = true;
   walkSheet.showModal();
+  if (walk.place) void showMap(walk.id, walk.place);
 }
 
 function renderWeekTotal(walks: Walk[]): void {
@@ -177,6 +211,10 @@ byId('undo').addEventListener('click', () => {
 
 byId('keep-walk').addEventListener('click', () => walkSheet.close());
 closeOnBackdrop(walkSheet);
+walkSheet.addEventListener('close', () => {
+  removeMap();
+  removeMap = () => {};
+});
 byId('delete-walk').addEventListener('click', () => {
   if (openWalkId === null) return;
   removeWalk(openWalkId);
@@ -207,7 +245,7 @@ form.addEventListener('submit', (event) => {
 
   let walk: Walk;
   try {
-    walk = addWalk({ date, time: time || null, minutes, note: noteInput.value.trim() });
+    walk = addWalk({ date, time: time || null, minutes, note: noteInput.value.trim(), place: currentPlace() });
   } catch {
     showError("This walk couldn't be saved. Check that your browser allows site storage.");
     return;
@@ -216,6 +254,7 @@ form.addEventListener('submit', (event) => {
   clearError();
   minutesInput.value = DEFAULT_MINUTES;
   noteInput.value = '';
+  clearPlace();
   noteInput.style.height = '';
   pickedTime = null;
   renderTime();
@@ -236,6 +275,8 @@ document.addEventListener('visibilitychange', () => {
   }
 });
 
+// Search for places near the last one that has a position.
+startPlaceField(() => loadWalks().find((walk) => walk.place?.lat !== undefined)?.place ?? null);
 renderDate();
 renderTime();
 setInterval(renderTime, 15_000);

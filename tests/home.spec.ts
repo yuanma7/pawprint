@@ -1,4 +1,4 @@
-import { test, expect } from '@playwright/test';
+import { test, expect, type Page } from '@playwright/test';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
@@ -141,4 +141,74 @@ test('shows walks that have no start time', async ({ page }) => {
   });
   await page.reload();
   await expect(page.locator('.walk-date')).toHaveText('Today');
+});
+
+/** Stands in for Geoapify and OpenFreeMap, and returns the searches it was sent. */
+async function fakePlaces(page: Page) {
+  const searches: URL[] = [];
+  await page.route('https://api.geoapify.com/**', (route) => {
+    searches.push(new URL(route.request().url()));
+    return route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: {
+        results: [
+          { name: 'Creek Park', address_line2: '1 River Road, Springfield', place_id: 'p1', lat: 10.5, lon: 20.5 },
+          { address_line1: 'Creek Street', address_line2: 'Springfield', place_id: 'p2', lat: 11, lon: 21 },
+        ],
+      },
+    });
+  });
+  await page.route('https://tiles.openfreemap.org/**', (route) =>
+    route.fulfill({
+      headers: { 'access-control-allow-origin': '*' },
+      json: { version: 8, sources: {}, layers: [] },
+    }),
+  );
+  return searches;
+}
+
+test('finds a place, saves it and shows it on a map', async ({ page }) => {
+  const searches = await fakePlaces(page);
+  const where = page.getByLabel('Where?');
+  await where.fill('creek');
+  await page.getByRole('option', { name: 'Creek Park' }).click();
+  await expect(where).toHaveValue('Creek Park');
+  await expect(page.getByText('1 River Road, Springfield')).toBeVisible();
+  await expect(page.getByRole('listbox')).toBeHidden();
+  await page.getByRole('button', { name: 'Log walk' }).click();
+  await expect(where).toHaveValue('');
+
+  await page.reload();
+  await expect(page.getByRole('listitem')).toContainText('Creek Park');
+  await page.getByRole('listitem').getByRole('button').click();
+  await expect(page.getByRole('dialog')).toContainText('1 River Road, Springfield');
+  await expect(page.locator('#walk-map canvas')).toBeVisible();
+  await expect(page.locator('#walk-map .maplibregl-marker')).toBeVisible();
+  await page.getByRole('button', { name: 'Keep it' }).click();
+
+  // The next search looks near the last place first.
+  await where.fill('cafe');
+  await expect.poll(() => searches.at(-1)?.searchParams.get('bias')).toContain('proximity:20.5,10.5');
+});
+
+test('chooses a place with the keyboard, without saving the walk', async ({ page }) => {
+  await fakePlaces(page);
+  await page.getByLabel('Where?').fill('creek');
+  await expect(page.getByRole('option')).toHaveCount(2);
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('ArrowDown');
+  await page.keyboard.press('Enter');
+  await expect(page.getByLabel('Where?')).toHaveValue('Creek Street');
+  await expect(page.getByRole('listitem')).toHaveCount(0);
+});
+
+test('keeps a typed place when the search fails', async ({ page }) => {
+  await page.route('https://api.geoapify.com/**', (route) => route.abort());
+  await page.getByLabel('Where?').fill("Grandma's garden");
+  await expect(page.getByText("Couldn't search for places.")).toBeVisible();
+  await page.getByRole('button', { name: 'Log walk' }).click();
+
+  await page.getByRole('listitem').getByRole('button').click();
+  await expect(page.getByRole('dialog')).toContainText("Grandma's garden");
+  await expect(page.locator('#walk-map')).toBeHidden();
 });

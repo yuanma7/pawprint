@@ -1,11 +1,14 @@
 // Walks are always saved on this device first. With an account, sync.ts copies them to the database.
 
+import type { Place } from './places';
+
 export interface Walk {
   id: string;
   date: string; // YYYY-MM-DD
   time?: string | null; // HH:MM, missing on walks logged before start times were added
   minutes: number;
   note: string;
+  place?: Place | null;
   createdAt: number;
   synced?: boolean; // the database has it
   deleted?: boolean; // hidden here, and still to be deleted from the database
@@ -79,7 +82,7 @@ export function loadWalks(): Walk[] {
     );
 }
 
-export function addWalk(walk: Pick<Walk, 'date' | 'time' | 'minutes' | 'note'>): Walk {
+export function addWalk(walk: Pick<Walk, 'date' | 'time' | 'minutes' | 'note' | 'place'>): Walk {
   const added = { ...walk, id: newId(), createdAt: Date.now() };
   writeStored(accountId, [...readStored(accountId), added]);
   return added;

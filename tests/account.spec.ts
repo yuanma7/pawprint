@@ -207,3 +207,28 @@ test('keeps the start time in the account', async ({ page, context }) => {
   await page.reload();
   await expect(page.getByRole('listitem')).toContainText('Yesterday, 7:15 AM');
 });
+
+test('keeps the place in the account', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await context.route('https://tiles.openfreemap.org/**', (route) => route.abort());
+  await page.goto('/');
+  await page.evaluate(() => {
+    const place = { name: 'Creek Park', address: '1 River Road', id: 'p1', lat: 10.5, lng: 20.5 };
+    const walk = { id: '22222222-2222-4222-8222-222222222222', createdAt: 1, date: '2026-06-16', minutes: 45, note: '', place };
+    localStorage.setItem('pawprint.walks', JSON.stringify([walk]));
+  });
+  await page.goto('about:blank');
+  await openLink(page);
+  await expect.poll(() => [...server.rows.values()][0]).toMatchObject({
+    place_name: 'Creek Park',
+    place_address: '1 River Road',
+    place_id: 'p1',
+    place_lat: 10.5,
+    place_lng: 20.5,
+  });
+
+  await page.evaluate((id) => localStorage.removeItem(`pawprint.walks.${id}`), USER.id);
+  await page.reload();
+  await page.getByRole('listitem').getByRole('button').click();
+  await expect(page.getByRole('dialog')).toContainText('1 River Road');
+});
