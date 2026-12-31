@@ -6,8 +6,10 @@ import { ageLabel, longDate } from './dates';
 import { byId, line } from './dom';
 import { loadDogs, saveDog, type Dog } from './dogs';
 import { closePicture, discardDrafts, draftDogPhoto, dropPhotos, keepDrafts, openPicture, type Crop } from './photos';
+import { lastOn } from './place-words';
 import { goBack, goTo, onScreen } from './screens';
 import { hideToast, showToast } from './toast';
+import { loadWalks, type Walk } from './walks';
 
 const form = byId<HTMLFormElement>('screen-dog');
 const nameInput = byId<HTMLInputElement>('dog-name');
@@ -31,13 +33,19 @@ let onChange: () => void = () => {};
 /** "Beagle, 4 years old", with only the parts that are known. */
 function aboutDog({ breed, birthday }: Dog): string {
   const known = [breed, birthday && ageLabel(birthday)].filter(Boolean);
-  return known.join(', ') || 'Add breed and birthday';
+  return known.join(', ');
 }
 
-function dogCard(dog: Dog): HTMLLIElement {
+function lastWalk(dog: Dog, walks: Walk[]): string {
+  const last = walks.find((walk) => walk.dogs?.includes(dog.id)); // they are newest first
+  return last ? `Last walk: ${lastOn(last.date).replace(/^on /, '')}` : 'No walks yet';
+}
+
+function dogCard(dog: Dog, walks: Walk[]): HTMLLIElement {
   const info = document.createElement('span');
   info.className = 'dog-info';
-  info.append(line('dog-name', dog.name), line('dog-about', aboutDog(dog)));
+  const about = aboutDog(dog);
+  info.append(line('dog-name', dog.name), ...(about ? [line('dog-about', about)] : []), line('dog-last', lastWalk(dog, walks)));
   const button = document.createElement('button');
   button.type = 'button';
   button.setAttribute('aria-label', `Edit ${dog.name}`);
@@ -51,7 +59,8 @@ function dogCard(dog: Dog): HTMLLIElement {
 
 export function renderDogs(): void {
   const dogs = loadDogs();
-  byId('dogs').replaceChildren(...dogs.map(dogCard));
+  const walks = loadWalks();
+  byId('dogs').replaceChildren(...dogs.map((dog) => dogCard(dog, walks)));
   byId('dogs').hidden = dogs.length === 0;
   byId('no-dogs').hidden = dogs.length > 0;
 }

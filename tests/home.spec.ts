@@ -24,7 +24,7 @@ test('logs a walk and keeps it after a reload', async ({ page }) => {
   await page.getByLabel('Note (optional)').fill('River path');
   await page.getByRole('button', { name: 'Save' }).click();
 
-  await expect(page.getByText('Walk logged')).toBeVisible();
+  await expect(page.getByText('Walk logged', { exact: true })).toBeVisible();
   await page.reload();
 
   const walk = page.getByRole('listitem');

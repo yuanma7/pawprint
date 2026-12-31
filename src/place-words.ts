@@ -93,7 +93,7 @@ export function knownFacts(details: Details): string[] {
 }
 
 /** "today", "on Sunday" or "on Dec 14" */
-function lastOn(date: string): string {
+export function lastOn(date: string): string {
   if (date === daysAgo(0)) return 'today';
   if (date === daysAgo(1)) return 'yesterday';
   return `on ${date > daysAgo(7) ? fromKey(date).toLocaleDateString(PHONE, { weekday: 'long' }) : shortDate(date)}`;

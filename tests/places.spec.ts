@@ -85,14 +85,14 @@ test('a venue only asks where dogs are allowed', async ({ page }) => {
 test('asks about a place only once', async ({ page }) => {
   await walkAt(page, 'creek', 'Creek Park');
   await notNow(page);
-  await expect(page.getByText('Walk logged')).toBeVisible();
+  await expect(page.getByText('Walk logged', { exact: true })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Undo' })).toBeVisible();
 
   // Typing the name of a place you've been to means that place, even in other capitals.
   await page.getByRole('button', { name: 'Log walk' }).click();
   await page.getByLabel('Place (optional)').fill('creek park');
   await save(page);
-  await expect(page.getByText('Walk logged')).toBeVisible();
+  await expect(page.getByText('Walk logged', { exact: true })).toBeVisible();
   await expect(page.getByRole('dialog')).toBeHidden();
   await openVisit(page);
   await page.getByRole('button', { name: 'See place' }).click();
@@ -116,7 +116,7 @@ test('lists my visits, and logs another walk from the place', async ({ page }) =
   await page.getByRole('button', { name: 'Yesterday' }).click();
   await save(page);
   await expect(heading(page, 'Creek Park')).toBeVisible();
-  await expect(page.getByText('Walk logged')).toBeVisible();
+  await expect(page.getByText('Walk logged', { exact: true })).toBeVisible();
   await expect(visits.getByRole('listitem')).toHaveCount(2);
   await expect(visits).toContainText('2 walks, last today');
 

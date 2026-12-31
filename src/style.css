@@ -84,7 +84,7 @@ h2 {
   flex: none;
   display: flex;
   align-items: center;
-  height: 84px;
+  height: 88px;
   padding: 0 24px 28px;
   background: var(--marigold);
 }
@@ -96,7 +96,7 @@ h2 {
 
 .dog {
   position: absolute;
-  top: 10px;
+  top: 14px;
   right: 24px;
   width: 68px;
   height: 54px;
@@ -105,7 +105,7 @@ h2 {
 .paws {
   position: absolute;
   z-index: 2;
-  top: 52px;
+  top: 56px;
   right: 24px;
   width: 68px;
   height: 12px;
@@ -125,6 +125,17 @@ h2 {
   stroke-width: 2.5;
   stroke-linecap: round;
   stroke-linejoin: round;
+}
+
+/* Only for screen readers */
+.unseen,
+.header:has(.places-switch:not([hidden])) h1 {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
 }
 
 /* The Log walk screen has a back button in place of the dog. */
@@ -846,11 +857,9 @@ h2 + .card {
 }
 
 .places-switch {
+  flex: 1;
   grid-template-columns: repeat(2, minmax(0, 1fr));
-}
-
-.places-switch:not([hidden]) + .place-tools {
-  margin-top: 12px;
+  background: var(--white);
 }
 
 .nearby-shared,
@@ -1304,7 +1313,16 @@ h2 + .card {
   margin-top: 4px;
   color: var(--saddle);
   font-size: 15px;
-  line-height: 24px;
+  line-height: 20px;
+}
+
+.dog-last {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.dog-name + .dog-last {
+  margin-top: 4px;
 }
 
 .empty.no-dogs {
@@ -1426,6 +1444,33 @@ h2 + .card {
   gap: 12px;
 }
 
+.reminder {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 20px 24px 0;
+  padding: 8px 8px 8px 20px;
+  background: var(--marigold);
+  border-radius: 28px;
+}
+
+.reminder h2 {
+  flex: 1;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+
+.reminder button,
+.account-header button {
+  flex: none;
+  height: 44px;
+  padding: 0 16px;
+  background: var(--white);
+  border-radius: 22px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
 .week {
   margin: 20px 24px 0;
   padding: 12px 20px;
@@ -1434,7 +1479,8 @@ h2 + .card {
 }
 
 .week h2,
-.account-card h2 {
+.reminder h2,
+.reminder-setting h2 {
   font-family: inherit;
   font-size: 16px;
   font-weight: 600;
@@ -1654,24 +1700,8 @@ h2 + .card {
 }
 
 /* Account */
-.account-card {
-  display: flex;
-  align-items: center;
+.account-header {
   gap: 12px;
-  margin: 20px 24px;
-  padding: 12px 20px;
-  background: var(--butter);
-  border-radius: 28px;
-}
-
-.account-card > div {
-  min-width: 0;
-}
-
-.account-card p {
-  font-size: 16px;
-  line-height: 24px;
-  overflow-wrap: anywhere;
 }
 
 .account-icon {
@@ -1681,8 +1711,11 @@ h2 + .card {
   justify-content: center;
   width: 48px;
   height: 48px;
-  background: var(--marigold);
+  background: var(--white);
   border-radius: 24px;
+  font-family: var(--display);
+  font-size: 24px;
+  font-weight: 700;
 }
 
 .account-icon svg {
@@ -1690,16 +1723,120 @@ h2 + .card {
   height: 24px;
 }
 
-.account-card .text-button {
-  height: 44px;
-  margin: 0 0 -8px;
-  font-size: 15px;
+.account-who {
+  flex: 1;
+  min-width: 0;
 }
 
-.account-waiting {
-  margin: 0 24px 24px;
+.account-who > * {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.account-who p {
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.account-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 24px;
+  padding: 20px 24px;
+}
+
+.account-waiting,
+.none-shared {
   font-size: 16px;
   line-height: 1.4;
+}
+
+.none-shared {
+  margin-top: 4px;
+  color: var(--saddle);
+}
+
+.reminder-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+}
+
+.reminder-row p,
+.shared-how {
+  color: var(--saddle);
+  font-size: 15px;
+  line-height: 20px;
+}
+
+.switch {
+  flex: none;
+  position: relative;
+  width: 52px;
+  height: 48px;
+  background: transparent;
+}
+
+.switch::before,
+.switch::after {
+  content: '';
+  position: absolute;
+  top: 8px;
+  left: 0;
+  width: 52px;
+  height: 32px;
+  background: #857463; /* dark enough to stand out from the card */
+  border-radius: 16px;
+}
+
+.switch::after {
+  top: 12px;
+  left: 4px;
+  width: 24px;
+  height: 24px;
+  background: var(--white);
+}
+
+.switch[aria-checked='true']::before {
+  background: var(--bark);
+}
+
+.switch[aria-checked='true']::after {
+  left: 24px;
+}
+
+.reminder-hours {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+  margin: 8px 0 4px;
+}
+
+.reminder-hours button {
+  height: 48px;
+  background: var(--white);
+  border-radius: 20px;
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.reminder-hours button[aria-pressed='true'] {
+  background: var(--bark);
+  color: var(--white);
+}
+
+.shared-name,
+.shared-how {
+  display: block;
+  overflow-wrap: anywhere;
+}
+
+.shared-name {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
 }
 
 /* Tabs */
@@ -1753,6 +1890,7 @@ h2 + .card {
 
 /* Bottom bar */
 #sign-out {
+  flex: none;
   margin-top: 0;
 }
 

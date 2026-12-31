@@ -4,6 +4,7 @@ import { byId, line } from './dom';
 import { allDogs, dogNames, loadDogs, type Dog } from './dogs';
 import { openWalk, openNewWalk } from './log-screen';
 import { showPhoto } from './photos';
+import { dogsNotOut, renderReminder } from './reminder';
 import { isWaiting } from './sync';
 import { whenLabel } from './walk-words';
 import { loadWalks, type Walk } from './walks';
@@ -106,6 +107,7 @@ export function renderWalks(): void {
   byId('empty').hidden = walks.length > 0;
   byId('waiting').hidden = !isWaiting();
   renderWeek(walks);
+  renderReminder();
 }
 
-byId('new-walk').addEventListener('click', () => openNewWalk());
+byId('new-walk').addEventListener('click', () => openNewWalk(null, dogsNotOut().map((dog) => dog.id)));
