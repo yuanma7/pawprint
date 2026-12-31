@@ -1,16 +1,17 @@
 import { isAuthError, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
-import { byId } from './dom';
+import { byId, closeOnBackdrop } from './dom';
 import { adoptLocalDogs, forgetDogs, readDogs, waitingDogs } from './dogs';
 import { adoptLocalPhotos, forgetPhotos, waitingPhotos } from './photos';
 import { goTo } from './screens';
 import { linkFailed, openedFromLink, resettingPassword, supabase } from './supabase';
-import { sync } from './sync';
+import { forgetSync, sync } from './sync';
 import { showToast } from './toast';
 import { adoptLocalWalks, forgetAccount, hasLocalWalks, useAccount, waitingCount } from './walks';
 
 interface Account {
   id: string;
   email: string;
+  name: string; // first name, empty on accounts from before names were added
 }
 
 // Kept apart from Supabase's own session, which can't be renewed without a signal.
@@ -26,13 +27,13 @@ type Mode = 'sign-in' | 'create' | 'forgot' | 'sent' | 'new-password';
 const SCREENS: Record<Mode, { title: string; text: string; submit: string; other: string }> = {
   'sign-in': {
     title: 'Sign in',
-    text: 'Keep every walk safe, and see them on all your devices.',
+    text: '',
     submit: 'Sign in',
     other: 'Create account',
   },
   create: {
     title: 'Create account',
-    text: 'Keep every walk safe, and see them on all your devices.',
+    text: '',
     submit: 'Create account',
     other: 'I have an account',
   },
@@ -52,6 +53,7 @@ const SCREENS: Record<Mode, { title: string; text: string; submit: string; other
 };
 
 const signInForm = byId<HTMLFormElement>('sign-in-form');
+const nameInput = byId<HTMLInputElement>('first-name');
 const emailInput = byId<HTMLInputElement>('email');
 const signInError = byId('sign-in-error');
 const passwordInput = byId<HTMLInputElement>('password');
@@ -69,7 +71,8 @@ let onChange: () => void = () => {};
 function readAccount(): Account | null {
   try {
     const saved = JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null');
-    return typeof saved?.id === 'string' && typeof saved?.email === 'string' ? saved : null;
+    if (typeof saved?.id !== 'string' || typeof saved?.email !== 'string') return null;
+    return { ...saved, name: typeof saved.name === 'string' ? saved.name : '' };
   } catch {
     return null;
   }
@@ -97,6 +100,8 @@ function render(): void {
     mode === 'sent' && sent
       ? `We sent a link to ${sent.to}. Open it ${sent.kind === 'signup' ? 'to finish creating your account' : 'to choose a new password'}. If it doesn't arrive in a few minutes, look in your spam folder.`
       : text;
+  byId('auth-text').hidden = byId('auth-text').textContent === '';
+  byId('first-name-field').hidden = mode !== 'create';
   byId('adopt-note').hidden = !(mode === 'sign-in' || mode === 'create') || !(hasLocalWalks() || readDogs(null).length > 0);
   byId('email-field').hidden = mode === 'sent' || mode === 'new-password';
   byId('password-field').hidden = !hasPassword;
@@ -133,6 +138,7 @@ function setAccount(next: Account | null): void {
   account = next;
   guest = false;
   localStorage.removeItem(GUEST_KEY);
+  forgetSync();
   if (signInOpen) goTo('walks'); // a guest gets here from the Account tab
   signInOpen = false;
   useAccount(next?.id ?? null);
@@ -183,11 +189,11 @@ async function sendEmail(client: SupabaseClient, to: string, kind: 'signup' | 'r
   setMode('sent');
 }
 
-async function createAccount(client: SupabaseClient, email: string, password: string): Promise<void> {
+async function createAccount(client: SupabaseClient, name: string, email: string, password: string): Promise<void> {
   const { data, error } = await client.auth.signUp({
     email,
     password,
-    options: { emailRedirectTo: location.origin + location.pathname },
+    options: { emailRedirectTo: location.origin + location.pathname, data: { first_name: name } },
   });
   // With email confirmation on, Supabase reports an existing account as a user with no identities.
   if (error?.code === 'user_already_exists' || data.user?.identities?.length === 0) {
@@ -221,6 +227,11 @@ async function savePassword(client: SupabaseClient, password: string): Promise<v
 /** Checks the form, and says what is wrong if it can't be sent. */
 function isReady(email: string, password: string): boolean {
   if (mode === 'sent') return true;
+  if (mode === 'create' && !nameInput.value.trim()) {
+    showSignInError('Enter your first name.');
+    nameInput.focus();
+    return false;
+  }
   if (mode !== 'new-password' && (!email || !emailInput.checkValidity())) {
     showSignInError('Enter your email address, like name@example.com.');
     emailInput.focus();
@@ -249,7 +260,7 @@ signInForm.addEventListener('submit', async (event) => {
   render();
   try {
     if (mode === 'sign-in') await signIn(supabase, email, password);
-    else if (mode === 'create') await createAccount(supabase, email, password);
+    else if (mode === 'create') await createAccount(supabase, nameInput.value.trim(), email, password);
     else if (mode === 'forgot') await sendEmail(supabase, email, 'recovery');
     else if (mode === 'new-password') await savePassword(supabase, password);
     else if (sent) await sendEmail(supabase, sent.to, sent.kind);
@@ -284,8 +295,49 @@ window.addEventListener('popstate', () => {
   if (guest && signInOpen) closeSignIn();
 });
 
+function setName(name: string): void {
+  if (!account) return;
+  account = { ...account, name };
+  localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
+  onChange();
+}
+
+const nameSheet = byId<HTMLDialogElement>('name-sheet');
+const newNameInput = byId<HTMLInputElement>('new-name');
+const nameError = byId('name-error');
+
+function showNameError(message: string): void {
+  nameError.textContent = message;
+  nameError.hidden = message === '';
+}
+
+byId('change-name').addEventListener('click', () => {
+  newNameInput.value = account?.name ?? '';
+  showNameError('');
+  nameSheet.showModal();
+  newNameInput.focus();
+});
+byId('cancel-name').addEventListener('click', () => nameSheet.close());
+closeOnBackdrop(nameSheet);
+byId('name-form').addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const name = newNameInput.value.trim();
+  if (!name) return showNameError('Enter your first name.');
+  const button = byId<HTMLButtonElement>('save-name');
+  if (!supabase || button.disabled) return;
+  button.disabled = true;
+  showNameError('');
+  const { error } = await supabase.auth.updateUser({ data: { first_name: name } });
+  button.disabled = false;
+  if (error) return showNameError(explain(error));
+  setName(name);
+  nameSheet.close();
+});
+
 export function renderAccount(): void {
-  byId('account-title').textContent = account ? 'Signed in as' : "You're a guest";
+  byId('account-title').textContent = account ? account.name || 'Signed in as' : "You're a guest";
+  byId('change-name').hidden = account === null;
+  byId('change-name').textContent = account?.name ? 'Change first name' : 'Add first name';
   byId('guest-actions').hidden = account !== null;
   signOutButton.hidden = account === null;
   if (!account) {
@@ -314,7 +366,7 @@ export function renderAccount(): void {
       : `${what} haven't uploaded yet. If you sign out now, they stay on this device until you sign in again.`;
 }
 
-signOutButton.addEventListener('click', async () => {
+async function signOut(): Promise<void> {
   if (!supabase || !account) return;
   const { id } = account;
   signOutButton.disabled = true;
@@ -325,7 +377,9 @@ signOutButton.addEventListener('click', async () => {
   await forgetPhotos();
   if (account) setAccount(null); // unless Supabase's own sign-out message came first
   signOutButton.disabled = false;
-});
+}
+signOutButton.addEventListener('click', () => void signOut());
+byId('set-up-sign-out').addEventListener('click', () => void signOut());
 
 export function startAccount(listener: () => void): void {
   onChange = listener;
@@ -348,12 +402,14 @@ export function startAccount(listener: () => void): void {
     // Supabase must not be called from inside this callback, so wait until it has finished.
     setTimeout(() => {
       if (session?.user) {
-        const { id, email = '' } = session.user;
+        const { id, email = '', user_metadata: details } = session.user;
+        const name = typeof details?.first_name === 'string' ? details.first_name : '';
         if (openedFromLink && busy) {
           busy = '';
           render();
         }
-        if (account?.id !== id || account.email !== email) setAccount({ id, email });
+        if (account?.id !== id || account.email !== email) setAccount({ id, email, name });
+        else if (account.name !== name) setName(name);
         void sync();
       } else if (event === 'SIGNED_OUT' && account) {
         setAccount(null);

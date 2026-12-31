@@ -114,17 +114,17 @@ test('Enter in the note adds a line instead of saving', async ({ page }) => {
   await expect(note).toHaveValue('');
 });
 
-test('adds up the walks since Monday', async ({ page }) => {
-  // The tests pretend that today is Wednesday, June 17, so this week began on Monday, June 15.
+test('adds up the walks of the last 7 days', async ({ page }) => {
+  // The tests pretend that today is Wednesday, June 17, so the first of the 7 days is June 11.
   await page.evaluate(() => {
     const walks = [
-      { id: 'a', createdAt: 1, date: '2026-06-14', minutes: 60, note: 'Sunday, last week' },
-      { id: 'b', createdAt: 2, date: '2026-06-15', minutes: 45, note: 'Monday, this week' },
+      { id: 'a', createdAt: 1, date: '2026-06-10', minutes: 60, note: 'Too long ago' },
+      { id: 'b', createdAt: 2, date: '2026-06-11', minutes: 45, note: 'Just in time' },
     ];
     localStorage.setItem('pawprint.walks', JSON.stringify(walks));
   });
   await page.reload();
-  const week = page.getByRole('region', { name: 'This week' });
+  const week = page.getByRole('region', { name: 'Last 7 days' });
   await expect(week).toContainText('45 min');
   await expect(week).toContainText('1 walk');
 
@@ -132,7 +132,8 @@ test('adds up the walks since Monday', async ({ page }) => {
   await page.getByRole('button', { name: 'Save' }).click();
   await expect(week).toContainText('1 h 15 min');
   await expect(week).toContainText('2 walks');
-  await expect(week.getByRole('img')).toHaveAccessibleName(/Monday to Sunday: 45, 0, 30, 0, 0, 0, 0/);
+  await expect(week.getByRole('img')).toHaveAccessibleName(/last 7 days, ending today: 45, 0, 0, 0, 0, 0, 30/);
+  await expect(week.locator('.bar-day')).toHaveText(['T', 'F', 'S', 'S', 'M', 'T', 'W']);
 });
 
 test('records the start time and sorts a day by it', async ({ page }) => {
@@ -355,8 +356,8 @@ test('the clock works with a keyboard', async ({ page }) => {
   await expect(page.getByRole('button', { name: /^Start time/ })).toHaveText('9:45 AM');
 });
 
-test('leaves out this week until there is a walk, and shows long walks in hours', async ({ page }) => {
-  const week = page.getByRole('region', { name: 'This week' });
+test('leaves out the last 7 days until there is a walk, and shows long walks in hours', async ({ page }) => {
+  const week = page.getByRole('region', { name: 'Last 7 days' });
   await expect(page.getByText('No walks logged yet')).toBeVisible();
   await expect(week).toBeHidden();
 
@@ -401,4 +402,38 @@ test('stays in the app when Back is tapped twice', async ({ page }) => {
   });
   await page.waitForTimeout(500);
   await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
+});
+
+test.describe('on a phone set to Australian English', () => {
+  test.use({ locale: 'en-AU' });
+
+  test('shows dates and times the way the phone does', async ({ page }) => {
+    await page.evaluate(() => {
+      const walk = { id: 'a', createdAt: 1, date: '2026-06-02', time: '18:30', minutes: 20, note: '' };
+      localStorage.setItem('pawprint.walks', JSON.stringify([walk]));
+    });
+    await page.reload();
+    await expect(page.locator('.walk-when')).toHaveText(/^Tue,? 2 June?, 6:30\spm$/);
+
+    // Weeks start on Monday there.
+    await openLog(page);
+    await page.getByRole('button', { name: 'Other day' }).click();
+    await expect(page.locator('.weekdays span')).toHaveText(['Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']);
+    const first = page.getByRole('button', { name: /^Monday,? 1 June 2026$/ });
+    const column = (await first.boundingBox())!.x;
+    expect(column).toBeLessThan((await page.locator('.weekdays span').nth(1).boundingBox())!.x);
+  });
+});
+
+test.describe('on a phone with a 24-hour clock', () => {
+  test.use({ locale: 'en-GB' });
+
+  test('shows a 24-hour time', async ({ page }) => {
+    await page.evaluate(() => {
+      const walk = { id: 'a', createdAt: 1, date: '2026-06-17', time: '18:05', minutes: 20, note: '' };
+      localStorage.setItem('pawprint.walks', JSON.stringify([walk]));
+    });
+    await page.reload();
+    await expect(page.locator('.walk-when')).toHaveText('Today, 18:05');
+  });
 });

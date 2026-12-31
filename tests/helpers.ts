@@ -15,7 +15,7 @@ export async function pickTime(page: Page, time: string) {
 export async function addDog(page: Page, name: string) {
   await page.getByRole('button', { name: 'Dogs', exact: true }).click();
   await page.getByRole('button', { name: 'Add a dog' }).click();
-  await page.getByLabel('Name').fill(name);
+  await page.getByLabel('Name', { exact: true }).fill(name);
   await page.getByRole('button', { name: 'Save' }).click();
   await page.getByRole('button', { name: `Edit ${name}` }).waitFor();
 }

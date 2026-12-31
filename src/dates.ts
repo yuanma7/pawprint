@@ -1,5 +1,8 @@
 // Dates are kept as local "YYYY-MM-DD" strings, which also sort correctly.
 
+/** No language, so that dates and times look the way they do on the rest of the phone. */
+export const PHONE = undefined;
+
 export function toKey(date: Date): string {
   const month = String(date.getMonth() + 1).padStart(2, '0');
   const day = String(date.getDate()).padStart(2, '0');
@@ -17,9 +20,18 @@ export function daysAgo(days: number): string {
   return toKey(date);
 }
 
-/** 0 on a Monday, up to 6 on a Sunday. */
-export function daysSinceMonday(): number {
-  return (new Date().getDay() + 6) % 7;
+/** The day that weeks start on where the phone is from: 0 for Sunday, 1 for Monday. */
+export function firstWeekday(): number {
+  const locale = new Intl.Locale(navigator.language) as Intl.Locale & {
+    getWeekInfo?: () => { firstDay: number };
+    weekInfo?: { firstDay: number };
+  };
+  return ((locale.getWeekInfo?.() ?? locale.weekInfo)?.firstDay ?? 7) % 7;
+}
+
+/** "M" */
+export function dayLetter(key: string): string {
+  return fromKey(key).toLocaleDateString(PHONE, { weekday: 'narrow' });
 }
 
 /** The date and time some minutes ago, with the time rounded down to 5 minutes. */
@@ -49,7 +61,7 @@ export function timeNow(): string {
 /** "18:30" becomes "6:30 PM" */
 export function timeLabel(time: string): string {
   const [hours, minutes] = time.split(':').map(Number);
-  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString('en-US', {
+  return new Date(2000, 0, 1, hours, minutes).toLocaleTimeString(PHONE, {
     hour: 'numeric',
     minute: '2-digit',
   });
@@ -57,7 +69,7 @@ export function timeLabel(time: string): string {
 
 /** "April 12, 2022" */
 export function longDate(key: string): string {
-  return fromKey(key).toLocaleDateString('en-US', { month: 'long', day: 'numeric', year: 'numeric' });
+  return fromKey(key).toLocaleDateString(PHONE, { month: 'long', day: 'numeric', year: 'numeric' });
 }
 
 /** "4 years old", or in months before the first birthday. */
@@ -74,7 +86,7 @@ export function ageLabel(birthday: string): string {
 
 /** "Dec 24" */
 export function shortDate(key: string): string {
-  return fromKey(key).toLocaleDateString('en-US', { month: 'short', day: 'numeric' });
+  return fromKey(key).toLocaleDateString(PHONE, { month: 'short', day: 'numeric' });
 }
 
 /** "Today", "Yesterday" or "Thu, Dec 24", with the year if it isn't this one. */
@@ -82,7 +94,7 @@ export function dateLabel(key: string): string {
   if (key === daysAgo(0)) return 'Today';
   if (key === daysAgo(1)) return 'Yesterday';
   const date = fromKey(key);
-  return date.toLocaleDateString('en-US', {
+  return date.toLocaleDateString(PHONE, {
     weekday: 'short',
     month: 'short',
     day: 'numeric',

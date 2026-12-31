@@ -99,9 +99,20 @@ let current: Promise<void> | null = null;
 let again = false;
 let failed = false;
 let retryTimer: number | undefined;
+let onArrival: () => void = () => {};
+let arrived = false; // the account's walks and dogs have been fetched since signing in
 
 export function onSync(listener: () => void): void {
   onChange = listener;
+}
+
+/** Runs once after opening the app or signing in, when everything in the account has been fetched. */
+export function onFirstSync(listener: () => void): void {
+  onArrival = listener;
+}
+
+export function forgetSync(): void {
+  arrived = false;
 }
 
 /** True when a walk, dog or photo couldn't be uploaded and is only on this device for now. */
@@ -183,6 +194,10 @@ async function syncOnce(account: string): Promise<void> {
 
   // Photos last, as they are slow: everything else is safe and on show by now.
   onChange();
+  if (!arrived) {
+    arrived = true;
+    onArrival();
+  }
   await syncPhotos(supabase, account);
 }
 

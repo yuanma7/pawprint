@@ -1,4 +1,4 @@
-import { daysAgo, fromKey, toKey } from './dates';
+import { daysAgo, firstWeekday, fromKey, PHONE, toKey } from './dates';
 import { byId, closeOnBackdrop } from './dom';
 
 const YEARS = 28; // enough for the birthday of the oldest dog
@@ -8,6 +8,15 @@ const monthName = byId<HTMLButtonElement>('month-name');
 const monthDays = byId('month-days');
 const nextMonth = byId<HTMLButtonElement>('next-month');
 const grid = byId('calendar-grid');
+
+byId('weekdays').replaceChildren(
+  ...Array.from({ length: 7 }, (_, i) => {
+    const name = document.createElement('span');
+    // June 7, 2026 was a Sunday.
+    name.textContent = new Date(2026, 5, 7 + firstWeekday() + i).toLocaleDateString(PHONE, { weekday: 'short' });
+    return name;
+  }),
+);
 
 let mode: 'day' | 'month' | 'year' = 'day';
 let month = new Date(); // first day of the month on show
@@ -19,7 +28,7 @@ function renderDays(): void {
   const year = month.getFullYear();
   const index = month.getMonth();
 
-  const name = month.toLocaleDateString('en-US', { month: 'long', year: 'numeric' });
+  const name = month.toLocaleDateString(PHONE, { month: 'long', year: 'numeric' });
   byId('month-text').textContent = name;
   monthName.setAttribute('aria-label', `${name}, change year`);
   nextMonth.disabled = toKey(new Date(year, index + 1, 1)) > today;
@@ -37,9 +46,9 @@ function renderDays(): void {
       button.setAttribute('aria-pressed', String(key === selected));
       button.setAttribute(
         'aria-label',
-        date.toLocaleDateString('en-US', { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
+        date.toLocaleDateString(PHONE, { weekday: 'long', month: 'long', day: 'numeric', year: 'numeric' }),
       );
-      if (i === 0) button.style.gridColumnStart = String(date.getDay() + 1);
+      if (i === 0) button.style.gridColumnStart = String(((date.getDay() - firstWeekday() + 7) % 7) + 1);
       button.addEventListener('click', () => {
         dialog.close();
         onPick(key);
@@ -81,7 +90,7 @@ function renderMonths(): void {
       const first = new Date(year, i, 1);
       const chosen = selected !== null && i === month.getMonth();
       return choice(
-        first.toLocaleDateString('en-US', { month: 'short' }),
+        first.toLocaleDateString(PHONE, { month: 'short' }),
         chosen,
         toKey(first) > daysAgo(0),
         () => {

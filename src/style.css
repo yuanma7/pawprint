@@ -143,6 +143,10 @@ h2 {
   line-height: 1.2;
 }
 
+#dog-back[hidden] + h1 {
+  padding-left: 12px;
+}
+
 .form-header button {
   display: flex;
   align-items: center;
@@ -367,6 +371,14 @@ h2 {
 
 .dog-photo-links .text-button {
   margin: 0;
+}
+
+/* On the first dog of a new account */
+.set-up-hint {
+  color: var(--saddle);
+  font-size: 16px;
+  line-height: 1.4;
+  text-align: center;
 }
 
 /* Moving and zooming a dog's photo. The shade around the circle is a very wide shadow. */
@@ -810,7 +822,7 @@ h2 {
   margin: 8px 0 -12px;
 }
 
-/* This week */
+/* Last 7 days */
 .week-days {
   display: flex;
   flex-wrap: wrap;
@@ -1083,6 +1095,12 @@ h2 {
   height: 24px;
 }
 
+.account-card .text-button {
+  height: 44px;
+  margin: 0 0 -8px;
+  font-size: 15px;
+}
+
 .account-waiting {
   margin: 0 24px 24px;
   font-size: 16px;
@@ -1231,6 +1249,14 @@ h2 {
   overflow: hidden;
   background: var(--butter);
   border-radius: 20px;
+}
+
+.sheet-field {
+  margin-top: 12px;
+}
+
+.sheet-error {
+  margin: 12px 0 0;
 }
 
 .sheet-body .submit {
