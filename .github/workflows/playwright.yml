@@ -2,11 +2,22 @@ name: Playwright
 
 on: pull_request
 
+# A new push to a pull request stops the run for the version before it.
+concurrency:
+  group: playwright-${{ github.ref }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
 jobs:
+  # One job for each project in playwright.config.ts, all at the same time.
   test:
+    name: test (${{ matrix.project }})
+    strategy:
+      fail-fast: false # let the others finish when one fails, to see everything that is broken
+      matrix:
+        project: [on-device, with-account, database]
     runs-on: ubuntu-latest
     timeout-minutes: 10
     steps:
@@ -18,10 +29,11 @@ jobs:
       - run: npm ci
       - run: npm run typecheck
       - run: npx playwright install --with-deps chromium
-      - run: npm test
+        if: matrix.project != 'database' # it doesn't open a browser
+      - run: npm test -- --project=${{ matrix.project }}
       - uses: actions/upload-artifact@v7
         if: ${{ !cancelled() }}
         with:
-          name: playwright-report
+          name: playwright-report-${{ matrix.project }}
           path: playwright-report/
           retention-days: 7

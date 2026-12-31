@@ -34,12 +34,20 @@ const SUPABASE = `
     ('${ALEX}', extensions.crypt('alex-password', extensions.gen_salt('bf', 4)));
 `;
 
+async function build(): Promise<PGlite> {
+  const fresh = new PGlite({ extensions: { pgcrypto } });
+  await fresh.exec(SUPABASE);
+  for (const file of readdirSync(FOLDER).sort()) await fresh.exec(readFileSync(`${FOLDER}/${file}`, 'utf8'));
+  return fresh;
+}
+
+// Running every file is slow, so that happens once. Each test then gets a copy of its own to change.
+let original: Promise<PGlite> | undefined;
 let db: PGlite;
 
 test.beforeEach(async () => {
-  db = new PGlite({ extensions: { pgcrypto } });
-  await db.exec(SUPABASE);
-  for (const file of readdirSync(FOLDER).sort()) await db.exec(readFileSync(`${FOLDER}/${file}`, 'utf8'));
+  original ??= build();
+  db = (await (await original).clone()) as PGlite;
 });
 test.afterEach(() => db.close());
 

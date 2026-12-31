@@ -10,6 +10,8 @@ export default defineConfig({
   // In CI, fail if someone leaves a test.only behind.
   forbidOnly: isCI,
   retries: isCI ? 1 : 0,
+  // GitHub's computers are small, so Playwright would run one test at a time there.
+  workers: isCI ? 2 : undefined,
   reporter: [['list'], ['html', { open: 'never' }]],
   use: {
     trace: 'on-first-retry',
