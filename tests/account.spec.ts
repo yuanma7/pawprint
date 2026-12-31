@@ -22,10 +22,10 @@ test('keeps what was typed while the page was still loading', async ({ page, con
   await fakeSupabase(context);
   await page.goto('/', { waitUntil: 'domcontentloaded' });
   await page.getByRole('button', { name: 'Create account' }).click();
-  await page.getByLabel('Password').fill('typed early');
+  await page.getByLabel('Password', { exact: true }).fill('typed early');
   await page.waitForTimeout(500);
   await expect(page.getByRole('heading', { name: 'Create account' })).toBeVisible();
-  await expect(page.getByLabel('Password')).toHaveValue('typed early');
+  await expect(page.getByLabel('Password', { exact: true })).toHaveValue('typed early');
 });
 
 test('creates an account and asks to confirm the email', async ({ page, context }) => {
@@ -33,7 +33,7 @@ test('creates an account and asks to confirm the email', async ({ page, context 
   await page.goto('/');
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByLabel('Email').fill('new@example.com');
-  await page.getByLabel('Password').fill('short');
+  await page.getByLabel('Password', { exact: true }).fill('short');
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByText('Enter your first name.')).toBeVisible();
   await page.getByRole('textbox', { name: 'First name' }).fill('Alex');
@@ -41,7 +41,7 @@ test('creates an account and asks to confirm the email', async ({ page, context 
   await expect(page.getByText('Use at least 8 characters')).toBeVisible();
   expect(server.emails).toEqual([]);
 
-  await page.getByLabel('Password').fill('long enough');
+  await page.getByLabel('Password', { exact: true }).fill('long enough');
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   await expect(page.getByText('new@example.com')).toBeVisible();
@@ -49,7 +49,7 @@ test('creates an account and asks to confirm the email', async ({ page, context 
   expect(server.firstName).toBe('Alex');
 
   server.emailStatus = 429;
-  await page.getByRole('button', { name: 'Send again' }).click();
+  await page.getByRole('button', { name: 'Send it again' }).click();
   await expect(page.getByText('Too many emails requested')).toBeVisible();
 });
 
@@ -59,7 +59,7 @@ test('points people who already have an account to sign in', async ({ page, cont
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByRole('textbox', { name: 'First name' }).fill('Sam');
   await page.getByLabel('Email').fill(USER.email);
-  await page.getByLabel('Password').fill('long enough');
+  await page.getByLabel('Password', { exact: true }).fill('long enough');
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByText('You already have an account')).toBeVisible();
   await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
@@ -74,17 +74,19 @@ test('resets a forgotten password', async ({ page, context }) => {
   await page.getByRole('button', { name: 'Send link' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
   expect(server.emails).toEqual(['recover sam@example.com']);
+  await page.getByRole('button', { name: 'Send it again' }).click();
+  await expect(page.getByText('Link sent again')).toBeVisible();
+  expect(server.emails).toHaveLength(2);
 
   await page.goto('about:blank');
   await openLink(page, 'recovery');
   await expect(page.getByRole('heading', { name: 'Choose a new password' })).toBeVisible();
   await page.getByLabel('New password', { exact: true }).fill('a better one');
   await page.getByRole('button', { name: 'Save password' }).click();
-  await expect(page.getByText('Password saved')).toBeVisible();
+  await expect(page.getByText('Password saved. Sign in with it now.')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
   expect(server.password).toBe('a better one');
 
-  await page.getByRole('button', { name: 'Account' }).click();
-  await page.getByRole('button', { name: 'Sign out' }).click();
   await signIn(page, 'a better one');
   await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
 });
@@ -301,7 +303,7 @@ test('a guest can confirm a new account from the email', async ({ page, context 
   await page.getByRole('button', { name: 'Create account' }).click();
   await page.getByRole('textbox', { name: 'First name' }).fill('Alex');
   await page.getByLabel('Email').fill('new@example.com');
-  await page.getByLabel('Password').fill('long enough');
+  await page.getByLabel('Password', { exact: true }).fill('long enough');
   await page.getByRole('button', { name: 'Create account' }).click();
   await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
 
@@ -512,4 +514,88 @@ test('lists the places this account shares', async ({ page, context }) => {
   await expect(page.getByRole('heading', { name: 'Creek Park' })).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(page.getByText(USER.email)).toBeVisible();
+});
+
+test('says the same about a forgotten password whether or not there is an account', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await page.goto('/');
+  const messages: string[] = [];
+  for (const [email, status] of [[USER.email, 200], ['nobody@example.com', 200], [USER.email, 429], ['nobody@example.com', 429]] as const) {
+    server.emailStatus = status;
+    await page.getByRole('button', { name: 'Forgot password?' }).click();
+    await page.getByLabel('Email').fill(email);
+    await page.getByRole('button', { name: 'Send link' }).click();
+    await expect(page.getByRole('heading', { name: 'Check your email' })).toBeVisible();
+    messages.push((await page.locator('#sign-in').innerText()).replace(email, 'EMAIL'));
+    await page.getByRole('button', { name: 'Back to sign in' }).click();
+  }
+  expect(messages[0]).toContain('If EMAIL has a Pawprint account');
+  expect(new Set(messages).size).toBe(1);
+});
+
+test('leaving the new password screen signs out again', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await openLink(page, 'recovery');
+  await page.getByRole('button', { name: 'Back to sign in' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.reload();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+});
+
+test('deletes the account, after asking for the password', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  server.photos.set(`${USER.id}/a.jpg`, Buffer.from('a'));
+  server.placePhotos.set('b.jpg', Buffer.from('b'));
+  await openLink(page);
+  await logWalk(page, 'Private walk');
+  await expect.poll(() => notes(server)).toEqual(['Private walk']);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  const sheet = page.getByRole('dialog', { name: 'Delete your account?' });
+  const confirm = sheet.getByRole('button', { name: 'Delete my account' });
+
+  await page.getByRole('button', { name: 'Delete my account' }).click();
+  await expect(sheet).toContainText('even if you shared it anonymously');
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Delete my account' }).click();
+  await confirm.click();
+  await expect(sheet.getByText('Enter your password.')).toBeVisible();
+  await sheet.getByLabel('Your password').fill('not this one');
+  await confirm.click();
+  await expect(sheet.getByText('That password isn’t right.')).toBeVisible();
+  expect(server.photos.size + server.placePhotos.size).toBe(2); // nothing has gone yet
+  expect(notes(server)).toEqual(['Private walk']);
+
+  // Something not uploaded yet goes too.
+  await sheet.getByLabel('Your password').fill('walk-the-dog');
+  await confirm.click();
+  await expect(page.getByText('Account deleted')).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  expect([server.deleted, server.photos.size, server.placePhotos.size, server.rows.size]).toEqual([true, 0, 0, 0]);
+  const left = await page.evaluate(() => JSON.stringify(localStorage));
+  expect(left).not.toContain('Private walk');
+  expect(left).not.toContain(USER.id);
+  await signIn(page, 'walk-the-dog');
+  await expect(page.getByText("That email and password don't match")).toBeVisible();
+});
+
+test('says so if the account could not be deleted', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  server.photos.set(`${USER.id}/a.jpg`, Buffer.from('a'));
+  server.stuckFiles = true;
+  await openLink(page);
+  await logWalk(page, 'Still here');
+  await expect.poll(() => notes(server)).toEqual(['Still here']);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.getByRole('button', { name: 'Delete my account' }).click();
+  const sheet = page.getByRole('dialog', { name: 'Delete your account?' });
+  for (const fails of ['files', 'signal']) {
+    server.down = fails === 'signal';
+    await sheet.getByLabel('Your password').fill('walk-the-dog');
+    await sheet.getByRole('button', { name: 'Delete my account' }).click();
+    await expect(sheet.getByText('Your account couldn’t be deleted.')).toBeVisible();
+  }
+  expect(server.deleted).toBe(false);
+  await sheet.getByRole('button', { name: 'Cancel' }).click();
+  await page.getByRole('button', { name: 'Walks', exact: true }).click();
+  await expect(page.locator('#walks')).toContainText('Still here');
 });

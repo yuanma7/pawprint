@@ -1,6 +1,7 @@
 // Runs every file in supabase/migrations on a throwaway database, then tries to break the privacy rules.
 import { readdirSync, readFileSync } from 'node:fs';
 import { PGlite } from '@electric-sql/pglite';
+import { pgcrypto } from '@electric-sql/pglite/contrib/pgcrypto';
 import { test, expect } from '@playwright/test';
 
 const FOLDER = 'supabase/migrations';
@@ -10,8 +11,9 @@ const ALEX = '22222222-2222-4222-8222-222222222222';
 // The parts of Supabase that the migrations rely on.
 const SUPABASE = `
   create role anon; create role authenticated;
-  create schema auth; create schema storage;
-  create table auth.users (id uuid primary key);
+  create schema auth; create schema storage; create schema extensions;
+  create extension pgcrypto with schema extensions;
+  create table auth.users (id uuid primary key, encrypted_password text);
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   create function auth.jwt() returns jsonb language sql stable as
@@ -26,13 +28,15 @@ const SUPABASE = `
   grant usage on schema auth, public, storage to anon, authenticated;
   grant all on storage.objects to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
-  insert into auth.users values ('${SAM}'), ('${ALEX}');
+  insert into auth.users values
+    ('${SAM}', extensions.crypt('sam-password', extensions.gen_salt('bf', 4))),
+    ('${ALEX}', extensions.crypt('alex-password', extensions.gen_salt('bf', 4)));
 `;
 
 let db: PGlite;
 
 test.beforeEach(async () => {
-  db = new PGlite();
+  db = new PGlite({ extensions: { pgcrypto } });
   await db.exec(SUPABASE);
   for (const file of readdirSync(FOLDER).sort()) await db.exec(readFileSync(`${FOLDER}/${file}`, 'utf8'));
 });
@@ -133,4 +137,35 @@ test('lets everyone read council places, and nobody change them', async () => {
   }
   // They aren't shared by anyone, so they don't count.
   expect(await count()).toBe(0);
+});
+
+test('deletes an account and everything in it, with the right password', async () => {
+  const remove = async (user: string | null, password: string) =>
+    (await as(user, `select delete_my_account('${password}') as answer`))[0].answer;
+  for (const user of [SAM, ALEX]) {
+    await addPlace(user);
+    await share(user);
+    await as(user, "insert into dogs (id, name) values (gen_random_uuid(), 'Biscuit')");
+    await as(user, "insert into walks (id, date, minutes, note) values (gen_random_uuid(), '2026-06-17', 30, '')");
+    await as(user, `insert into storage.objects (bucket_id, name, owner_id) values
+      ('photos', '${user}/a.jpg', '${user}'),
+      ('place-photos', '${user}.jpg', '${user}')`);
+  }
+  await expect(remove(null, 'sam-password')).rejects.toThrow('permission denied');
+  expect(await remove(SAM, 'alex-password')).toEqual({ status: 'wrong_password' });
+
+  // It stops while any files are left, and lists only their own.
+  expect(await remove(SAM, 'sam-password')).toEqual({
+    status: 'files',
+    files: [{ bucket: 'photos', path: `${SAM}/a.jpg` }, { bucket: 'place-photos', path: `${SAM}.jpg` }],
+  });
+  await as(SAM, 'delete from storage.objects');
+  expect(await remove(SAM, 'sam-password')).toEqual({ status: 'deleted' });
+
+  await db.exec('reset role');
+  for (const table of ['dogs', 'walks', 'places', 'shares']) {
+    expect((await db.query(`select user_id from ${table}`)).rows, table).toEqual([{ user_id: ALEX }]);
+  }
+  expect((await db.query('select id from auth.users')).rows).toEqual([{ id: ALEX }]);
+  expect((await db.query('select owner_id from storage.objects')).rows).toHaveLength(2);
 });
