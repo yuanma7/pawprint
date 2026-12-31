@@ -33,9 +33,8 @@ export async function fakeSupabase(context: BrowserContext) {
     places: new Map<string, PlaceRow>(), // by key
     placePhotos: new Map<string, Buffer>(), // by path
     shares: new Map<string, { place_key: string; with_name: boolean }>(), // by place key
-    sharedPlaces: 0, // by everyone
     councilPlaces: [] as object[],
-    othersPlaces: [] as object[], // what others share, once there are 50
+    othersPlaces: [] as object[], // what others share
     notes: [] as { id: string; reported: boolean }[], // others', about any place
     reports: [] as object[],
     isAdmin: false,
@@ -159,8 +158,7 @@ export async function fakeSupabase(context: BrowserContext) {
     }
     if (url.pathname === '/rest/v1/council_places') return reply(server.councilPlaces);
     if (url.pathname === '/rest/v1/rpc/shared_places') {
-      const open = server.sharedPlaces >= 50;
-      return reply({ count: server.sharedPlaces, open, places: open ? server.othersPlaces : [] });
+      return reply({ count: server.othersPlaces.length, open: true, places: server.othersPlaces });
     }
     if (url.pathname === '/rest/v1/rpc/place_notes') return reply(server.notes);
     if (url.pathname === '/rest/v1/rpc/report_note') {

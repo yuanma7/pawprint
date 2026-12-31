@@ -185,30 +185,21 @@ const PAT = '33333333-3333-4333-8333-333333333333';
 type Notes = { id: string; text: string; name: string | null; day: string; photos: string[]; reported: boolean }[];
 type Shared = { count: number; open: boolean; places: { geo_id: string; people: number; answers: Record<string, object> }[] };
 
-const openNearby = () => db.exec('reset role; insert into private.opening default values');
 const shared = async (user: string | null) => (await as(user, 'select shared_places() as s'))[0].s as Shared;
 const notesAt = async (user: string | null, geo = 'p1') => (await as(user, `select place_notes('${geo}') as n`))[0].n as Notes;
 const answerWith = (user: string, sets: string, key = 'id:p1') => as(user, `update places set ${sets} where place_key = '${key}'`);
 const report = async (user: string | null, why = 'rude') => as(user, `select report_note('${(await notesAt(SAM === user ? ALEX : user))[0].id}', '${why}')`);
 
-test('opens Nearby at 50 different places, and then keeps it open', async () => {
-  for (let i = 0; i < 49; i += 1) {
-    await addPlace(SAM, { key: `id:s${i}`, geo: `s${i}`, lat: i });
-    await share(SAM, `id:s${i}`);
-  }
-  expect(await shared(ALEX)).toEqual({ count: 49, open: false, places: [] });
-  expect(await notesAt(ALEX, 's1')).toEqual([]);
-  await addPlace(SAM, { key: 'id:s49', geo: 's49', lat: 49 });
-  await share(SAM, 'id:s49');
-  expect((await shared(ALEX)).places).toHaveLength(50);
-  expect((await shared(null)).places).toHaveLength(50); // guests too
-  expect((await shared(SAM)).places).toEqual([]); // nobody else shared these
-  await as(SAM, "delete from shares where place_key = 'id:s1'");
-  expect(await shared(ALEX)).toMatchObject({ count: 49, open: true });
+test('shows a shared place to everyone else right away', async () => {
+  await addPlace(SAM);
+  expect((await shared(ALEX)).places).toEqual([]); // private so far
+  await share(SAM);
+  expect((await shared(ALEX)).places).toHaveLength(1);
+  expect((await shared(null)).places).toHaveLength(1); // guests too
+  expect((await shared(SAM)).places).toEqual([]); // the app has their own already
 });
 
 test('counts people, not edits, and only what is shared', async () => {
-  await openNearby();
   await db.exec(`insert into auth.users (id) values ('${PAT}')`);
   for (const [user, off, geo] of [[SAM, 'yes', 'p1'], [ALEX, 'sometimes', 'p1'], [PAT, 'yes', 'p2']] as const) {
     await addPlace(user, { key: `id:${geo}`, geo });
@@ -234,7 +225,6 @@ test('counts people, not edits, and only what is shared', async () => {
 });
 
 test('shows notes without the account behind them, and a name only if they chose to', async () => {
-  await openNearby();
   await addPlace(SAM);
   await answerWith(SAM, "off_leash = 'sometimes', off_leash_times = 'Training on Tuesday', photo_ids = '{44444444-4444-4444-8444-444444444444}'");
   expect(await notesAt(ALEX)).toEqual([]); // private so far
@@ -278,8 +268,6 @@ test('only shows photos of shared places, and never those of walks', async () =>
   await answerWith(SAM, `photo_ids = '{${id}}'`);
   expect(await files(ALEX)).toEqual([]);
   await share(SAM);
-  expect(await files(ALEX)).toEqual([]); // Nearby isn't open yet
-  await openNearby();
   expect(await files(ALEX)).toEqual(['place-photos']);
   expect(await files(null)).toEqual(['place-photos']);
   await as(ALEX, 'delete from storage.objects');
@@ -289,7 +277,6 @@ test('only shows photos of shared places, and never those of walks', async () =>
 });
 
 test('reports a note, and lets only an admin remove it', async () => {
-  await openNearby();
   await db.exec(`insert into auth.users (id) values ('${PAT}'); insert into private.admins values ('${PAT}')`);
   await addPlace(SAM);
   await share(SAM);
@@ -323,7 +310,6 @@ test('reports a note, and lets only an admin remove it', async () => {
 });
 
 test('deleting an account also removes what it shared from everyone', async () => {
-  await openNearby();
   await addPlace(SAM);
   await share(SAM);
   await report(ALEX);

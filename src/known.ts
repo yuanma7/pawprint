@@ -1,7 +1,7 @@
 // Everything known about a place, put together. The person's own answers come first, then the council's,
 // as it sets the rules, then what other dog owners share.
 
-import { councilPlaceFor, councilPlaces } from './council-places';
+import { councilPlaceFor, councilPlaces, type CouncilPlace } from './council-places';
 import { detailsOf, hasDetails, isSamePlace, myPlaces, type Answers, type Details, type Exception, type MyPlace } from './place-details';
 import { QUESTIONS, type Question, type Topic } from './place-words';
 import type { Place } from './places';
@@ -12,6 +12,28 @@ export interface Known {
   counts: Partial<Record<Topic, string>>; // "7 people say yes, 3 say sometimes", when they differ
   mixed: Topic[]; // others' answers differ too much to pick one
 }
+
+/** The council's details, if its off-leash rule isn't what the person answered. */
+export function differentRule(place: Place): CouncilPlace | null {
+  const own = detailsOf(place);
+  const council = councilPlaceFor(place);
+  const answer = own?.answers.offLeash;
+  const rule = council?.details.answers.offLeash;
+  if (!own || !answer || !rule) return null;
+  const isMissingSome = rule === 'sometimes' && council.details.except.some((reason) => !own.except.includes(reason));
+  return answer !== rule || isMissingSome ? council : null;
+}
+
+/** For lists and filters: there is no room for both there, so the council's off-leash rule wins. */
+function withRule(place: Place, details: Details | null): Details | null {
+  const council = differentRule(place)?.details;
+  if (!details || !council) return details;
+  const { answers, except, times } = council;
+  return { ...details, answers: { ...details.answers, offLeash: answers.offLeash }, except, times };
+}
+
+/** The places I've been to, for the list. */
+export const visitedPlaces = (): MyPlace[] => myPlaces().map((one) => ({ ...one, details: withRule(one.place, one.details) }));
 
 const byPeople = (tally: Tally) => Object.entries(tally).sort(([, a], [, b]) => b - a);
 
@@ -90,5 +112,5 @@ export function nearbyPlaces(): MyPlace[] {
   for (const { key, place } of others) {
     if (!found.some((other) => isSamePlace(place, other.place))) found.push({ key, place, visits: [], details: null });
   }
-  return found.map((one) => ({ ...one, details: whatIsKnown(one.place).details }));
+  return found.map((one) => ({ ...one, details: withRule(one.place, whatIsKnown(one.place).details) }));
 }

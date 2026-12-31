@@ -986,15 +986,10 @@ h2 + .card {
   background: var(--white);
 }
 
-.nearby-shared,
 .source {
   color: var(--saddle);
   font-size: 15px;
   line-height: 20px;
-}
-
-.nearby-shared {
-  margin-top: 20px;
 }
 
 .nearby-problem {

@@ -3,7 +3,7 @@ import { councilPlaceFor } from './council-places';
 import { agoLabel, fromKey, PHONE } from './dates';
 import { byId, closeOnBackdrop, fitText, line } from './dom';
 import { allDogs, dogNames, type Dog } from './dogs';
-import { whatIsKnown } from './known';
+import { differentRule, whatIsKnown } from './known';
 import { openNewWalk, openWalk } from './log-screen';
 import { photoField, openPhoto } from './photo-field';
 import { dropPhotos, keepDrafts, showPhoto, type Album } from './photos';
@@ -102,6 +102,7 @@ function renderFacts(): void {
   const { details, counts, mixed } = whatIsKnown(place);
   const questions = details?.kind ? QUESTIONS[details.kind] : [];
   const facts: HTMLLIElement[] = [];
+  const council = differentRule(place);
   const unknown: string[] = [];
   for (const question of questions) {
     const { topic } = question;
@@ -109,7 +110,8 @@ function renderFacts(): void {
     if (!text) unknown.push(lowerFirst(question.text));
     else {
       const isSometimes = topic === 'offLeash' && details!.answers.offLeash === 'sometimes';
-      const tips = [counts[topic], ...(isSometimes ? [details!.times, 'Check the sign when you arrive'] : [])];
+      const rule = topic === 'offLeash' && council ? `${council.source.name} says ${lowerFirst(reads(council.details, question))}` : '';
+      const tips = [rule, counts[topic], ...(isSometimes ? [details!.times, 'Check the sign when you arrive'] : [])];
       facts.push(fact(topic, text, tips.filter((tip) => tip !== undefined && tip !== '') as string[]));
     }
   }
