@@ -539,6 +539,250 @@ h2 + .card {
   border-radius: 16px;
 }
 
+/* The Places tab */
+.places-head {
+  position: relative;
+  z-index: 1;
+  flex: none;
+  margin-top: -28px;
+  padding: 16px 24px 12px;
+  background: var(--white);
+  border-radius: 28px 28px 0 0;
+}
+
+.place-tools {
+  display: flex;
+  gap: 8px;
+}
+
+.place-tools .text-input {
+  flex: 1;
+  min-width: 0;
+  appearance: none;
+}
+
+.place-tools button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 48px;
+  padding: 0 16px;
+  background: var(--butter);
+  border-radius: 20px;
+  font-size: 16px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.place-tools button.is-on {
+  background: var(--bark);
+  color: var(--white);
+}
+
+.place-tools .icon {
+  width: 24px;
+  height: 24px;
+}
+
+.panel.places-panel {
+  margin-top: 0;
+  border-radius: 0;
+}
+
+#places-found {
+  padding: 0 24px 20px;
+}
+
+.places-map {
+  height: 188px;
+  margin-bottom: 8px;
+  overflow: hidden;
+  background: var(--butter);
+  border-radius: 28px;
+}
+
+/* The tip of the pin, not the top of the button, marks the spot. */
+.map-pin {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  width: 108px;
+  margin-top: -38px;
+  background: transparent;
+  color: var(--bark);
+  font-family: 'Figtree', system-ui, sans-serif;
+}
+
+.map-pin span {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 14px;
+  font-weight: 700;
+  line-height: 18px;
+  text-shadow:
+    0 0 3px var(--white),
+    0 0 3px var(--white),
+    0 0 3px var(--white),
+    0 0 3px var(--white);
+}
+
+.map-group {
+  display: block;
+  width: 44px;
+  height: 44px;
+  margin-top: -22px;
+  border: 2px solid var(--white);
+  border-radius: 22px;
+  background: var(--bark);
+  color: var(--white);
+  font-family: 'Figtree', system-ui, sans-serif;
+  font-size: 16px;
+  font-weight: 700;
+}
+
+.map-group[aria-pressed='true'] {
+  background: var(--marigold);
+  color: var(--bark);
+}
+
+.places-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.places-bar button {
+  flex: none;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  height: 44px;
+  background: transparent;
+  font-size: 15px;
+  font-weight: 600;
+}
+
+.places-bar .icon {
+  width: 20px;
+  height: 20px;
+  stroke-width: 3;
+}
+
+.place-title,
+.place-summary,
+.place-visits {
+  display: block;
+  font-size: 15px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.place-title {
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 24px;
+}
+
+.place-visits {
+  color: var(--saddle);
+}
+
+.no-match {
+  padding: 20px 8px 0;
+  text-align: center;
+}
+
+.no-match .empty-title {
+  margin: 0;
+}
+
+.no-match .secondary {
+  margin-top: 20px;
+}
+
+.empty.no-places {
+  padding: 48px 32px 24px;
+}
+
+.actions:has(> #first-walk[hidden]) {
+  padding: 0;
+}
+
+.filter-groups {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  margin: 12px 0 24px;
+}
+
+.filter-groups .label {
+  display: block;
+  margin-bottom: 4px;
+}
+
+/* Always in reach, even when the filters have to scroll. */
+#show-places {
+  position: sticky;
+  bottom: 12px;
+  z-index: 1;
+  box-shadow: 0 0 12px 12px var(--white);
+}
+
+.chips {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.sorts {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 12px 0;
+}
+
+.chips button,
+.sorts button {
+  height: 48px;
+  padding: 0 16px;
+  background: var(--butter);
+  border-radius: 20px;
+  font-size: 16px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.sorts button {
+  padding: 0 20px;
+  text-align: left;
+}
+
+.chips button[aria-pressed='true'],
+.sorts button[aria-pressed='true'] {
+  background: var(--bark);
+  color: var(--white);
+}
+
+.sheet-message {
+  margin: 0 0 12px;
+  font-size: 16px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.sheet-body .sheet-message + .submit {
+  margin-top: 0;
+}
+
+.secondary:disabled {
+  opacity: 0.35;
+  cursor: default;
+}
+
 /* Edit details */
 .details-place {
   overflow-wrap: anywhere;
@@ -1376,7 +1620,8 @@ h2 + .card {
   align-items: center;
   justify-content: center;
   gap: 2px;
-  width: 96px;
+  flex: 0 1 96px;
+  min-width: 0;
   height: 52px;
   background: transparent;
   color: var(--saddle);
@@ -1861,6 +2106,15 @@ h2 + .card {
 
   #kind-question .answers-2 {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+
+  .place-tools .text-input {
+    padding: 0 14px;
+  }
+
+  .place-tools button {
+    gap: 4px;
+    padding: 0 12px;
   }
 
   .spot-actions .secondary {

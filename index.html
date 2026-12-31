@@ -176,6 +176,62 @@
         </div>
       </div>
 
+      <div id="screen-places" class="screen" hidden>
+        <header class="header">
+          <h1 tabindex="-1">Places</h1>
+        </header>
+        <div class="places-head">
+          <div id="place-tools" class="place-tools">
+            <input
+              id="place-search"
+              class="text-input"
+              type="search"
+              aria-label="Search by place or suburb"
+              placeholder="Place or suburb"
+              autocomplete="off"
+              enterkeyhint="search"
+            />
+            <button type="button" id="open-filters" aria-haspopup="dialog">
+              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
+              <span id="filters-text">Filters</span>
+            </button>
+          </div>
+        </div>
+        <main id="places-panel" class="panel places-panel">
+          <div id="places-found">
+            <div id="places-map" class="places-map" role="group" aria-label="Map of places" hidden></div>
+            <div class="places-bar">
+              <h2 id="places-count" aria-live="polite"></h2>
+              <button type="button" id="open-sort" aria-haspopup="dialog">
+                <span id="sort-text"></span>
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 9l7 7 7-7" /></svg>
+              </button>
+            </div>
+            <ul id="places" class="walks"></ul>
+            <button type="button" id="more-places" class="secondary" hidden></button>
+            <div id="no-match" class="no-match" hidden>
+              <p class="empty-title">No places match</p>
+              <p id="no-match-text" class="empty-text"></p>
+              <button type="button" id="clear-search" class="secondary"></button>
+            </div>
+          </div>
+          <div id="no-places" class="empty no-places" hidden>
+            <svg aria-hidden="true" width="160" height="136" viewBox="0 0 160 136" fill="none" stroke-linejoin="round" stroke-linecap="round">
+              <path d="M14 58l42-14 48 14 42-14v68l-42 14-48-14-42 14z" fill="#FFF4DA" stroke="#2B1B0E" stroke-width="5" />
+              <path d="M56 44v68M104 58v68" stroke="#2B1B0E" stroke-width="4" />
+              <path d="M26 98c14-14 22 6 40-8s20-8 32-2" stroke="#C77700" stroke-width="5" stroke-dasharray="1 10" />
+              <path d="M112 88c18-20 26-30 26-44a26 26 0 1 0-52 0c0 14 8 24 26 44z" fill="#FFC233" stroke="#2B1B0E" stroke-width="5" />
+              <use href="#icon-paw" width="32" height="32" transform="translate(98 28) scale(.88)" fill="#2B1B0E" />
+            </svg>
+            <h2 class="empty-title">No places yet</h2>
+            <p class="empty-text">Add a place when you log a walk, and it will show up here for next time.</p>
+          </div>
+        </main>
+        <div class="actions">
+          <button type="button" id="first-walk" class="submit" hidden>Log walk</button>
+        </div>
+      </div>
+
       <div id="screen-dogs" class="screen" hidden>
         <header class="header">
           <h1 tabindex="-1">Dogs</h1>
@@ -507,6 +563,10 @@
           <span><svg aria-hidden="true" viewBox="0 0 32 32" fill="currentColor"><use href="#icon-paw" /></svg></span>
           Walks
         </button>
+        <button type="button" id="tab-places">
+          <span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M12 21c4.500-4.500 7-8 7-11a7 7 0 1 0-14 0c0 3 2.500 6.500 7 11zM12 12.500a2.500 2.500 0 1 0 0-5 2.500 2.500 0 0 0 0 5z" /></svg></span>
+          Places
+        </button>
         <button type="button" id="tab-dogs">
           <span><svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-dog" /></svg></span>
           Dogs
@@ -605,6 +665,25 @@
     <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo">
       <img id="viewer-image" alt="" />
       <button type="button" id="close-viewer" class="secondary">Close</button>
+    </dialog>
+
+    <dialog id="filter-sheet" class="sheet" aria-labelledby="filter-title">
+      <div class="sheet-body">
+        <h2 id="filter-title">Filters</h2>
+        <div id="filter-groups" class="filter-groups"></div>
+        <p id="filter-message" class="sheet-message" role="status" hidden></p>
+        <button type="button" id="show-places" class="submit"></button>
+        <button type="button" id="clear-filters" class="secondary">Clear filters</button>
+      </div>
+    </dialog>
+
+    <dialog id="sort-sheet" class="sheet" aria-labelledby="sort-title">
+      <div class="sheet-body">
+        <h2 id="sort-title">Sort by</h2>
+        <div id="sorts" class="sorts" role="group" aria-labelledby="sort-title"></div>
+        <p id="sort-message" class="sheet-message" role="status" hidden></p>
+        <button type="button" id="cancel-sort" class="secondary">Cancel</button>
+      </div>
     </dialog>
 
     <dialog id="new-place-sheet" class="sheet" aria-labelledby="new-place-title">

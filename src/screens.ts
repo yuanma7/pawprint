@@ -1,10 +1,10 @@
 import { byId } from './dom';
 import type { Place } from './places';
 
-// Walks, Dogs and Account are tabs. The other screens cover the tabs until saved or closed.
-export type Screen = 'walks' | 'dogs' | 'account' | 'log' | 'dog' | 'place' | 'details';
+// Walks, Places, Dogs and Account are tabs. The other screens cover the tabs until saved or closed.
+export type Screen = 'walks' | 'places' | 'dogs' | 'account' | 'log' | 'dog' | 'place' | 'details';
 
-const TABS: Screen[] = ['walks', 'dogs', 'account'];
+const TABS: Screen[] = ['walks', 'places', 'dogs', 'account'];
 const FORMS: Screen[] = ['log', 'dog', 'details'];
 const SCREENS: Screen[] = [...TABS, ...FORMS, 'place'];
 
