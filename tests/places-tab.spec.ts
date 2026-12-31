@@ -177,7 +177,7 @@ test('fits on the smallest phones', async ({ page }) => {
   await page.setViewportSize({ width: 320, height: 568 });
   await open(page, SIX);
   await filter(page, 'Off-leash');
-  await page.addStyleTag({ content: '#screen-places, .tabs { letter-spacing: 0.4px }' });
+  await page.addStyleTag({ content: "#screen-places *, .tabs * { font-family: Verdana, 'DejaVu Sans', sans-serif !important }" });
   const wide = await page.evaluate(() =>
     [...document.querySelectorAll('#screen-places *, .tabs *')].filter((el) => el.getBoundingClientRect().right > 321 && !el.closest('#places-map')).map((el) => el.outerHTML.slice(0, 80)),
   );
