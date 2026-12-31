@@ -24,7 +24,7 @@ export default defineConfig({
     },
     {
       name: 'with-account',
-      testMatch: ['account.spec.ts', 'photos.spec.ts', 'place-sync.spec.ts', 'sharing.spec.ts', 'nearby.spec.ts'],
+      testMatch: ['account.spec.ts', 'photos.spec.ts', 'place-sync.spec.ts', 'sharing.spec.ts', 'nearby.spec.ts', 'shared-places.spec.ts'],
       use: { ...phone, baseURL: 'http://localhost:4174' },
     },
     // Checks the files in supabase/migrations on a throwaway database. No browser needed.
@@ -47,7 +47,7 @@ export default defineConfig({
       env: {
         VITE_SUPABASE_URL: 'http://supabase.test',
         VITE_SUPABASE_PUBLISHABLE_KEY: 'test-key',
-        VITE_GEOAPIFY_KEY: '',
+        VITE_GEOAPIFY_KEY: 'test-key',
       },
     },
   ],

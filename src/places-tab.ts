@@ -1,10 +1,13 @@
-import { councilPlaces, loadCouncilPlaces, type CouncilPlace } from './council-places';
+import { loadCouncilPlaces } from './council-places';
 import { byId, closeOnBackdrop, line } from './dom';
+import { nearbyPlaces } from './known';
 import { openNewWalk } from './log-screen';
 import { myPlaces, type Details, type MyPlace } from './place-details';
-import { FILTERS, summary, visitsLabel, type Filter } from './place-words';
+import { beenLabel, FILTERS, summary, visitsLabel, type Filter } from './place-words';
+import { canSearchPlaces, findArea } from './places';
 import type { PlacesMap } from './places-map';
 import { currentScreen, goTo, onScreen } from './screens';
+import { isNearbyOpen, loadSharedPlaces, sharedCount } from './shared-places';
 import { supabase } from './supabase';
 import { findMe, kmBetween, type Position } from './whereabouts';
 
@@ -28,17 +31,23 @@ let shown = PER_PAGE;
 let me: Position | null = null;
 let nearby = false; // looking at Nearby, not My places
 let loading = false;
-let sharedCount: number | null = null; // places shared by dog owners, everywhere
+let unseen = false; // only places they haven't been to
+let around: (Position & { name: string }) | null = null; // the suburb they searched for
+let searching = false; // for a suburb
+let areaProblem = '';
 
 const GOAL = 50; // how many shared places it takes to show them here
 
-/** The places in this list: my own, or the councils'. */
-const everyPlace = (): (MyPlace | CouncilPlace)[] => (nearby ? councilPlaces() : myPlaces());
+/** The places in this list: only my own, or everyone's. */
+const everyPlace = (): MyPlace[] => (nearby ? nearbyPlaces() : myPlaces());
+
+/** Where distances are measured from. */
+const middle = (): Position | null => (nearby && around) || me;
 
 /** How the list is sorted. Nearest needs to know where the phone is, so it falls back to names. */
 function currentSort(): Sort {
   if (!nearby) return mineSort;
-  return nearbySort === 'near' && !me ? 'name' : nearbySort;
+  return nearbySort === 'near' && !middle() ? 'name' : nearbySort;
 }
 
 // ---------- Which places ----------
@@ -46,16 +55,17 @@ function currentSort(): Sort {
 const passes = (details: Details | null) => filters.every((filter) => details !== null && filter.fits(details));
 
 /** The places that fit the search and filters, in order. */
-function matches(): (MyPlace | CouncilPlace)[] {
+function matches(every = everyPlace()): MyPlace[] {
   const sort = currentSort();
   const text = search.value.trim().toLowerCase();
-  const found = everyPlace().filter(
-    ({ place, details }) =>
+  const from = middle();
+  const found = every.filter(
+    ({ place, details, visits }) =>
       `${place.name} ${place.address ?? ''}`.toLowerCase().includes(text) &&
       passes(details) &&
-      (!distance || (me !== null && kmBetween(me, place) <= distance)),
+      (!distance || (from !== null && kmBetween(from, place) <= distance)) &&
+      (!nearby || !unseen || visits.length === 0),
   );
-  const from = me;
   if (sort === 'most') found.sort((a, b) => b.visits.length - a.visits.length);
   if (sort === 'name') found.sort((a, b) => a.place.name.localeCompare(b.place.name));
   if (sort === 'near' && from) {
@@ -66,7 +76,7 @@ function matches(): (MyPlace | CouncilPlace)[] {
   return found;
 }
 
-const filterCount = () => filters.length + (distance ? 1 : 0);
+const filterCount = () => filters.length + (distance ? 1 : 0) + (nearby && unseen ? 1 : 0);
 
 /** Starts the list again from the top, as other places are in it now. */
 function restart(keepGroup = false): void {
@@ -78,10 +88,11 @@ function restart(keepGroup = false): void {
 
 // ---------- The list ----------
 
-function item(listed: MyPlace | CouncilPlace): HTMLLIElement {
-  const { place, visits, details } = listed;
-  const km = me ? kmBetween(me, place) : Infinity;
-  const about = 'source' in listed ? `From ${listed.source.name}` : visitsLabel(visits);
+function item({ place, visits, details }: MyPlace): HTMLLIElement {
+  const from = middle();
+  const km = from ? kmBetween(from, place) : Infinity;
+  const been = beenLabel(visits);
+  const about = nearby ? been.charAt(0).toUpperCase() + been.slice(1) : visitsLabel(visits);
   const away =
     (nearby || currentSort() === 'near') && km < Infinity
       ? `${km.toFixed(1)} km away, ${about.charAt(0).toLowerCase()}${about.slice(1)}`
@@ -107,17 +118,19 @@ export function renderPlaces(): void {
   byId('places-switch').hidden = supabase === null;
   byId('show-nearby').setAttribute('aria-pressed', String(nearby));
   byId('show-mine').setAttribute('aria-pressed', String(!nearby));
-  const total = everyPlace().length;
+  const every = everyPlace();
+  const total = every.length;
   byId('nearby-problem').hidden = !nearby || total > 0;
   byId('nearby-problem-text').textContent = loading
     ? 'Finding places…'
     : "Places couldn't load. Check your signal and try again.";
   byId('try-again').hidden = loading;
-  byId('nearby-shared').hidden = !nearby || total === 0;
+  byId('nearby-shared').hidden = !nearby || total === 0 || isNearbyOpen();
+  const count50 = sharedCount();
   byId('nearby-shared').textContent =
     `Places shared by dog owners will show up here once there are ${GOAL}.` +
-    (sharedCount === null ? '' : ` So far there ${sharedCount === 1 ? 'is' : 'are'} ${sharedCount}.`);
-  const found = matches();
+    (count50 === null ? '' : ` So far there ${count50 === 1 ? 'is' : 'are'} ${count50}.`);
+  const found = matches(every);
   const inList = group ? found.filter(({ key }) => group!.includes(key)) : found;
   const count = filterCount();
 
@@ -125,11 +138,12 @@ export function renderPlaces(): void {
   byId('first-walk').hidden = nearby || total > 0;
   byId('place-tools').hidden = total === 0;
   byId('places-found').hidden = total === 0;
+  renderAround(found.length, total);
   if (total === 0) return;
   const isNarrowed = count > 0 || group !== null || search.value.trim() !== '';
   byId('places-count').textContent = isNarrowed
     ? `${inList.length} of ${total} places`
-    : `${total} ${total === 1 ? 'place' : 'places'} ${nearby ? 'to walk' : 'you’ve been to'}`;
+    : `${total} ${total === 1 ? 'place' : 'places'} ${!nearby ? 'you’ve been to' : around ? `near ${around.name}` : me ? 'near you' : 'to walk'}`;
   byId('places').replaceChildren(...inList.slice(0, shown).map(item));
   byId('places').hidden = inList.length === 0;
 
@@ -150,7 +164,7 @@ export function renderPlaces(): void {
   byId('filters-text').textContent = count ? `Filters (${count})` : 'Filters';
   byId('sort-text').textContent = SORTS[currentSort()];
   byId('open-sort').setAttribute('aria-label', `Sort by, now ${SORTS[currentSort()]}`);
-  void showMap(found);
+  void showMap(found, every);
 }
 
 // ---------- The map ----------
@@ -159,10 +173,10 @@ let map: Promise<PlacesMap> | null = null;
 let mapFailed = false;
 let mapRequest = 0;
 
-async function showMap(found: MyPlace[]): Promise<void> {
+async function showMap(found: MyPlace[], every: MyPlace[]): Promise<void> {
   const request = ++mapRequest;
   const onMap = found.filter(({ place }) => place.lat !== undefined && place.lng !== undefined);
-  const hasAny = everyPlace().some(({ place }) => place.lat !== undefined);
+  const hasAny = every.some(({ place }) => place.lat !== undefined);
   mapBox.hidden = !hasAny || mapFailed;
   if (mapBox.hidden) return;
   const fail = () => {
@@ -183,7 +197,7 @@ async function showMap(found: MyPlace[]): Promise<void> {
   try {
     const drawn = await map;
     // Fitting places into view needs the map to be visible.
-    if (request === mapRequest && currentScreen() === 'places') drawn.show(onMap, group);
+    if (request === mapRequest && currentScreen() === 'places') drawn.show(onMap, group, nearby ? { me, around: middle() } : null);
   } catch (error) {
     console.warn('Could not show the map', error);
     fail();
@@ -224,13 +238,15 @@ const filterButtons: { button: HTMLButtonElement; isOn: () => boolean }[] = [];
 
 function renderFilters(): void {
   for (const { button, isOn } of filterButtons) button.setAttribute('aria-pressed', String(isOn()));
+  byId('filter-unseen').hidden = !nearby;
   const { length } = matches();
   byId('show-places').textContent = length === 0 ? 'No places match' : length === 1 ? 'Show 1 place' : `Show ${length} places`;
   byId<HTMLButtonElement>('clear-filters').disabled = filterCount() === 0;
 }
 
-function addFilters(title: string, options: { text: string; isOn: () => boolean; tap: () => void | Promise<void> }[]): void {
+function addFilters(title: string, options: { text: string; isOn: () => boolean; tap: () => void | Promise<void> }[], id = ''): void {
   const holder = document.createElement('div');
+  holder.id = id;
   holder.setAttribute('role', 'group');
   holder.setAttribute('aria-label', title);
   const chips = document.createElement('div');
@@ -253,7 +269,7 @@ addFilters('Distance', [
     text: `${km} km`,
     isOn: () => distance === km,
     tap: async () => {
-      if (await locate(byId('filter-message'))) distance = distance === km ? 0 : km;
+      if (middle() || (await locate(byId('filter-message')))) distance = distance === km ? 0 : km;
     },
   })),
   { text: 'Any', isOn: () => distance === 0, tap: () => void (distance = 0) },
@@ -270,10 +286,12 @@ for (const { title, choices } of FILTERS) {
     })),
   );
 }
+addFilters('Somewhere new', [{ text: 'Not been yet', isOn: () => unseen, tap: () => void (unseen = !unseen) }], 'filter-unseen');
 
 function clearFilters(): void {
   filters = [];
   distance = 0;
+  unseen = false;
 }
 
 byId('open-filters').addEventListener('click', () => {
@@ -297,7 +315,7 @@ function renderSorts(): void {
       .filter(([value]) => !nearby || value === 'near' || value === 'name')
       .map(([value, text]) =>
         option(text, currentSort() === value, async () => {
-          if (value === 'near' && !(await locate(byId('sort-message')))) return;
+          if (value === 'near' && !middle() && !(await locate(byId('sort-message')))) return;
           if (nearby) nearbySort = value as Sort;
           else mineSort = value as Sort;
           sortSheet.close();
@@ -315,9 +333,63 @@ byId('open-sort').addEventListener('click', () => {
 byId('cancel-sort').addEventListener('click', () => sortSheet.close());
 closeOnBackdrop(sortSheet);
 
-search.addEventListener('input', () => restart());
+// ---------- A suburb, for those who don't share where they are ----------
+
+function renderAround(found: number, total: number): void {
+  const text = search.value.trim();
+  const canFind = nearby && canSearchPlaces && text.length > 2 && total > 0;
+  const findButton = byId<HTMLButtonElement>('find-area');
+  findButton.hidden = !canFind;
+  findButton.disabled = searching;
+  findButton.textContent = searching ? 'Finding it…' : `Show places near “${text}”`;
+  const message =
+    areaProblem ||
+    (around ? `Near ${around.name}` : nearby && !me && !text && canSearchPlaces ? 'Search for a suburb to see what’s close to it.' : '');
+  byId('around').hidden = message === '' || (found === 0 && total === 0);
+  byId('around-text').textContent = message;
+  byId('clear-around').hidden = around === null || areaProblem !== '';
+}
+
+/** Moves Nearby to the suburb that was typed. */
+async function goToArea(): Promise<void> {
+  const text = search.value.trim();
+  if (searching || !text) return;
+  searching = true;
+  areaProblem = '';
+  renderPlaces();
+  try {
+    // Many suburbs share a name, so look for one around the places on the map.
+    const { lat, lng } = everyPlace()[0]?.place ?? {};
+    const area = await findArea(text, me ?? (lat !== undefined && lng !== undefined ? { lat, lng } : null));
+    if (area?.lat !== undefined && area.lng !== undefined) {
+      around = { name: area.name, lat: area.lat, lng: area.lng };
+      nearbySort = 'near';
+      search.value = '';
+    } else areaProblem = `We couldn’t find “${text}”. Check the spelling.`;
+  } catch (error) {
+    console.warn('Could not find the suburb', error);
+    areaProblem = 'The suburb search didn’t work. Check your signal and try again.';
+  }
+  searching = false;
+  search.blur();
+  restart();
+}
+
+byId('find-area').addEventListener('click', () => void goToArea());
+byId('clear-around').addEventListener('click', () => {
+  around = null;
+  restart();
+  search.focus();
+});
+
+search.addEventListener('input', () => {
+  areaProblem = '';
+  restart();
+});
 search.addEventListener('keydown', (event) => {
-  if (event.key === 'Enter') search.blur(); // closes the phone's keyboard
+  if (event.key !== 'Enter') return;
+  if (!byId('find-area').hidden && matches().length === 0) void goToArea();
+  else search.blur(); // closes the phone's keyboard
 });
 byId('clear-search').addEventListener('click', () => {
   search.value = '';
@@ -334,16 +406,14 @@ async function loadNearby(): Promise<void> {
   if (!supabase || loading) return;
   loading = true;
   renderPlaces();
-  await loadCouncilPlaces();
+  await Promise.all([loadCouncilPlaces(), loadSharedPlaces()]);
   loading = false;
-  renderPlaces();
-  const { data } = await supabase.rpc('shared_place_count');
-  sharedCount = typeof data === 'number' ? data : null;
   renderPlaces();
 }
 
 function switchTo(isNearby: boolean): void {
   nearby = isNearby;
+  areaProblem = '';
   restart();
   if (!nearby) return;
   void loadNearby();
@@ -367,6 +437,8 @@ export function resetPlaces(): void {
   mineSort = 'last';
   nearbySort = 'near';
   me = null;
+  around = null;
+  areaProblem = '';
   nearby = false;
 }
 

@@ -6,7 +6,7 @@ import type { Walk } from './walks';
 
 export type Topic = keyof Answers;
 
-interface Question {
+export interface Question {
   topic: Topic;
   text: string;
   choices: { value: string; text: string; reads: string }[]; // what the button says, and what it means later
@@ -97,6 +97,12 @@ export function lastOn(date: string): string {
   if (date === daysAgo(0)) return 'today';
   if (date === daysAgo(1)) return 'yesterday';
   return `on ${date > daysAgo(7) ? fromKey(date).toLocaleDateString(PHONE, { weekday: 'long' }) : shortDate(date)}`;
+}
+
+/** "been twice" or "not been yet" */
+export function beenLabel({ length }: Walk[]): string {
+  if (length === 0) return 'not been yet';
+  return length === 1 ? 'been once' : length === 2 ? 'been twice' : `been ${length} times`;
 }
 
 /** "4 walks, last on Sunday" */

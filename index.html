@@ -51,8 +51,8 @@
         />
       </symbol>
       <symbol id="pin" viewBox="0 0 32 38">
-        <path d="M16 37C25 27 30 21 30 15A14 14 0 1 0 2 15c0 6 5 12 14 22z" fill="#2B1B0E" stroke="#FFFFFF" stroke-width="2" />
-        <use href="#icon-paw" width="32" height="32" transform="translate(8.5 7.5) scale(.47)" fill="#FFC233" />
+        <path d="M16 37C25 27 30 21 30 15A14 14 0 1 0 2 15c0 6 5 12 14 22z" style="fill: var(--pin-fill, #2b1b0e); stroke: var(--pin-edge, #ffffff)" stroke-width="2" />
+        <use href="#icon-paw" width="32" height="32" transform="translate(8.5 7.5) scale(.47)" style="fill: var(--pin-paw, #ffc233)" />
       </symbol>
       <symbol id="icon-dog" viewBox="0 0 24 24">
         <path
@@ -204,6 +204,11 @@
               <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 7h16M7 12h10M10 17h4" /></svg>
               <span id="filters-text">Filters</span>
             </button>
+          </div>
+          <button type="button" id="find-area" class="secondary find-area" hidden></button>
+          <div id="around" class="around" hidden>
+            <p id="around-text" role="status"></p>
+            <button type="button" id="clear-around" class="text-button">Clear</button>
           </div>
         </div>
         <main id="places-panel" class="panel places-panel">
@@ -503,7 +508,7 @@
               </a>
               <button type="button" id="edit-details" class="secondary">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z" /></svg>
-                Edit details
+                <span id="edit-details-text">Edit details</span>
               </button>
             </div>
           </section>
@@ -515,11 +520,17 @@
             </div>
           </section>
           <section id="good-to-know" aria-labelledby="spot-note-title" hidden>
-            <h2 id="spot-note-title">Good to know</h2>
+            <h2 id="spot-note-title" tabindex="-1">Good to know</h2>
             <div class="card">
-              <p id="spot-note" class="spot-note"></p>
-              <div id="spot-photos" class="spot-photos"></div>
+              <ul id="notes" class="notes"></ul>
+              <button type="button" id="more-notes" class="text-button" hidden></button>
+              <p id="notes-failed" class="unsure" hidden>Other people’s notes couldn’t load. Check your signal.</p>
             </div>
+            <template id="flag">
+              <button type="button" class="flag" aria-haspopup="dialog">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M5 21V4M5 4h13l-3 4.5 3 4.5H5" /></svg>
+              </button>
+            </template>
           </section>
           <div id="source" class="source" hidden>
             <p id="source-text"></p>
@@ -750,6 +761,23 @@
           <button type="button" id="share-create" class="submit">Create account</button>
           <button type="button" id="share-sign-in" class="secondary">I have an account</button>
         </div>
+      </div>
+    </dialog>
+
+    <dialog id="report-sheet" class="sheet" aria-labelledby="report-title">
+      <div class="sheet-body">
+        <h2 id="report-title">What’s wrong with this note?</h2>
+        <p id="report-text" class="sheet-text is-quiet"></p>
+        <div id="report-form">
+          <div id="report-reasons" class="sorts" role="group" aria-labelledby="report-title"></div>
+          <p id="report-error" class="error sheet-error" role="alert" hidden></p>
+          <button type="button" id="send-report" class="submit">Send report</button>
+        </div>
+        <div id="report-guest">
+          <button type="button" id="report-create" class="submit">Create account</button>
+          <button type="button" id="report-sign-in" class="secondary">I have an account</button>
+        </div>
+        <button type="button" id="cancel-report" class="secondary">Cancel</button>
       </div>
     </dialog>
 

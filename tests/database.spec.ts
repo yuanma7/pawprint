@@ -13,7 +13,7 @@ const SUPABASE = `
   create role anon; create role authenticated;
   create schema auth; create schema storage; create schema extensions;
   create extension pgcrypto with schema extensions;
-  create table auth.users (id uuid primary key, encrypted_password text);
+  create table auth.users (id uuid primary key, encrypted_password text, raw_user_meta_data jsonb default '{"first_name": "Sam"}');
   create function auth.uid() returns uuid language sql stable as
     $$ select nullif(current_setting('test.uid', true), '')::uuid $$;
   create function auth.jwt() returns jsonb language sql stable as
@@ -25,10 +25,11 @@ const SUPABASE = `
   alter table storage.objects enable row level security;
   create function storage.foldername(name text) returns text[] language sql immutable as
     $$ select (string_to_array(name, '/'))[1:array_length(string_to_array(name, '/'), 1) - 1] $$;
+  alter default privileges in schema public grant execute on functions to anon, authenticated;
   grant usage on schema auth, public, storage to anon, authenticated;
   grant all on storage.objects to anon, authenticated;
   alter default privileges in schema public grant all on tables to anon, authenticated;
-  insert into auth.users values
+  insert into auth.users (id, encrypted_password) values
     ('${SAM}', extensions.crypt('sam-password', extensions.gen_salt('bf', 4))),
     ('${ALEX}', extensions.crypt('alex-password', extensions.gen_salt('bf', 4)));
 `;
@@ -168,4 +169,158 @@ test('deletes an account and everything in it, with the right password', async (
   }
   expect((await db.query('select id from auth.users')).rows).toEqual([{ id: ALEX }]);
   expect((await db.query('select owner_id from storage.objects')).rows).toHaveLength(2);
+});
+
+// ---------- What other people see ----------
+
+const PAT = '33333333-3333-4333-8333-333333333333';
+type Notes = { id: string; text: string; name: string | null; day: string; photos: string[]; reported: boolean }[];
+type Shared = { count: number; open: boolean; places: { geo_id: string; people: number; answers: Record<string, object> }[] };
+
+const openNearby = () => db.exec('reset role; insert into private.opening default values');
+const shared = async (user: string | null) => (await as(user, 'select shared_places() as s'))[0].s as Shared;
+const notesAt = async (user: string | null, geo = 'p1') => (await as(user, `select place_notes('${geo}') as n`))[0].n as Notes;
+const answerWith = (user: string, sets: string, key = 'id:p1') => as(user, `update places set ${sets} where place_key = '${key}'`);
+const report = async (user: string | null, why = 'rude') => as(user, `select report_note('${(await notesAt(SAM === user ? ALEX : user))[0].id}', '${why}')`);
+
+test('opens Nearby at 50 different places, and then keeps it open', async () => {
+  for (let i = 0; i < 49; i += 1) {
+    await addPlace(SAM, { key: `id:s${i}`, geo: `s${i}`, lat: i });
+    await share(SAM, `id:s${i}`);
+  }
+  expect(await shared(ALEX)).toEqual({ count: 49, open: false, places: [] });
+  expect(await notesAt(ALEX, 's1')).toEqual([]);
+  await addPlace(SAM, { key: 'id:s49', geo: 's49', lat: 49 });
+  await share(SAM, 'id:s49');
+  expect((await shared(ALEX)).places).toHaveLength(50);
+  expect((await shared(null)).places).toHaveLength(50); // guests too
+  expect((await shared(SAM)).places).toEqual([]); // nobody else shared these
+  await as(SAM, "delete from shares where place_key = 'id:s1'");
+  expect(await shared(ALEX)).toMatchObject({ count: 49, open: true });
+});
+
+test('counts people, not edits, and only what is shared', async () => {
+  await openNearby();
+  await db.exec(`insert into auth.users (id) values ('${PAT}')`);
+  for (const [user, off, geo] of [[SAM, 'yes', 'p1'], [ALEX, 'sometimes', 'p1'], [PAT, 'yes', 'p2']] as const) {
+    await addPlace(user, { key: `id:${geo}`, geo });
+    await answerWith(user, `off_leash = '${off}'`, `id:${geo}`);
+  }
+  expect((await shared(null)).places).toEqual([]);
+  await share(SAM);
+  await share(ALEX);
+  await share(PAT, 'id:p2'); // the same place under another id
+  await answerWith(SAM, "off_leash = 'no', off_leash_except = '{}'");
+  await answerWith(SAM, "off_leash = 'yes'");
+  await share(SAM); // again
+  const { places } = await shared(null);
+  expect(places).toHaveLength(1);
+  expect(places[0]).toMatchObject({ geo_id: 'p1', people: 3, answers: { offLeash: { yes: 2, sometimes: 1 }, fenced: {} } });
+  expect((await shared(ALEX)).places[0]).toMatchObject({ people: 2, answers: { offLeash: { yes: 2 } } }); // without their own
+
+  // One person sharing it under both ids still counts once.
+  await addPlace(SAM, { key: 'id:p2', geo: 'p2' });
+  await share(SAM, 'id:p2');
+  expect((await shared(null)).places[0].people).toBe(3);
+  expect(await notesAt(null, 'p2')).toHaveLength(3);
+});
+
+test('shows notes without the account behind them, and a name only if they chose to', async () => {
+  await openNearby();
+  await addPlace(SAM);
+  await answerWith(SAM, "off_leash = 'sometimes', off_leash_times = 'Training on Tuesday', photo_ids = '{44444444-4444-4444-8444-444444444444}'");
+  expect(await notesAt(ALEX)).toEqual([]); // private so far
+  await share(SAM);
+  const [note] = await notesAt(ALEX);
+  expect(Object.keys(note).sort()).toEqual(['day', 'id', 'name', 'photos', 'reported', 'text']);
+  expect(note).toMatchObject({ text: 'Training on Tuesday\nMuddy', name: null, reported: false });
+  expect(note.day).toMatch(/^\d{4}-\d{2}-\d{2}$/);
+  for (const user of [null, ALEX]) {
+    expect(JSON.stringify([await shared(user), await notesAt(user)])).not.toContain(SAM);
+  }
+  expect(await notesAt(SAM)).toEqual([]); // the app has their own already
+
+  // Switching to a name changes the same review.
+  await as(SAM, "update shares set with_name = true where place_key = 'id:p1'");
+  expect(await notesAt(ALEX)).toMatchObject([{ id: note.id, name: 'Sam' }]);
+  await as(SAM, 'delete from shares');
+  expect(await notesAt(ALEX)).toEqual([]);
+});
+
+test('keeps the private tables out of reach', async () => {
+  for (const user of [null, SAM]) {
+    for (const table of ['reviews', 'reports', 'removals', 'admins', 'opening']) {
+      await expect(as(user, `select * from private.${table}`)).rejects.toThrow('permission denied');
+    }
+    await expect(as(user, `insert into private.admins values ('${SAM}')`)).rejects.toThrow('permission denied');
+  }
+  for (const query of ['is_admin()', 'reported_notes()', 'review_note(gen_random_uuid(), true)', "report_note(gen_random_uuid(), 'rude')"]) {
+    await expect(as(null, `select ${query}`)).rejects.toThrow('permission denied');
+  }
+  await expect(as(SAM, 'select reported_notes()')).rejects.toThrow('Only for admins');
+  await expect(as(SAM, 'select review_note(gen_random_uuid(), true)')).rejects.toThrow('Only for admins');
+});
+
+test('only shows photos of shared places, and never those of walks', async () => {
+  const id = '44444444-4444-4444-8444-444444444444';
+  const files = async (user: string | null) => (await as(user, 'select bucket_id, name from storage.objects')).map((row) => row.bucket_id);
+  await as(SAM, `insert into storage.objects (bucket_id, name, owner_id) values
+    ('place-photos', '${id}.jpg', '${SAM}'), ('photos', '${SAM}/${id}.jpg', '${SAM}')`);
+  await addPlace(SAM);
+  await answerWith(SAM, `photo_ids = '{${id}}'`);
+  expect(await files(ALEX)).toEqual([]);
+  await share(SAM);
+  expect(await files(ALEX)).toEqual([]); // Nearby isn't open yet
+  await openNearby();
+  expect(await files(ALEX)).toEqual(['place-photos']);
+  expect(await files(null)).toEqual(['place-photos']);
+  await as(ALEX, 'delete from storage.objects');
+  expect(await files(SAM)).toHaveLength(2);
+  await as(SAM, 'delete from shares');
+  expect(await files(ALEX)).toEqual([]);
+});
+
+test('reports a note, and lets only an admin remove it', async () => {
+  await openNearby();
+  await db.exec(`insert into auth.users (id) values ('${PAT}'); insert into private.admins values ('${PAT}')`);
+  await addPlace(SAM);
+  await share(SAM);
+  const [{ id }] = await notesAt(ALEX);
+  await expect(as(SAM, `select report_note('${id}', 'rude')`)).rejects.toThrow('your own note');
+  await expect(as(ALEX, `select report_note('${id}', 'rude')`, { is_anonymous: true })).rejects.toThrow('with an account');
+  await expect(report(ALEX, 'boring')).rejects.toThrow('check constraint');
+  await report(ALEX, 'rude');
+  await report(ALEX, 'spam'); // changed their mind: still one report
+  expect(await notesAt(ALEX)).toMatchObject([{ reported: true }]);
+  expect(await notesAt(null)).toMatchObject([{ reported: false }]);
+
+  await answerWith(SAM, "note = 'All nice now'"); // hiding what was reported
+  const list = async () => (await as(PAT, 'select reported_notes() as r'))[0].r as { id: string }[];
+  const [reported] = await list();
+  expect(reported).toMatchObject({ place: 'Creek Park', text: 'All nice now', reported_text: 'Muddy', reasons: { spam: 1 }, removed: false });
+  expect(JSON.stringify(reported)).not.toMatch(new RegExp(`${SAM}|${ALEX}`));
+
+  await as(PAT, `select review_note('${reported.id}', true)`);
+  expect(await notesAt(ALEX)).toEqual([]);
+  expect((await shared(ALEX)).places).toEqual([]);
+  expect(await as(SAM, 'select note from places')).toEqual([{ note: 'All nice now' }]); // their own copy stays
+  await as(SAM, 'delete from shares');
+  await share(SAM); // sharing it again doesn't bring it back
+  expect(await notesAt(ALEX)).toEqual([]);
+
+  expect(await list()).toMatchObject([{ removed: true }]);
+  await as(PAT, `select review_note('${reported.id}', false)`);
+  expect(await notesAt(ALEX)).toMatchObject([{ text: 'All nice now', reported: false }]);
+  expect(await list()).toEqual([]);
+});
+
+test('deleting an account also removes what it shared from everyone', async () => {
+  await openNearby();
+  await addPlace(SAM);
+  await share(SAM);
+  await report(ALEX);
+  await as(SAM, "select delete_my_account('sam-password')");
+  expect(await notesAt(ALEX)).toEqual([]);
+  await db.exec('reset role');
+  expect((await db.query('select * from private.reports')).rows).toEqual([]);
 });

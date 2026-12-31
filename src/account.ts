@@ -6,6 +6,7 @@ import { adoptLocalPhotos, forgetPhotos, waitingPhotos } from './photos';
 import { adoptLocalPlaces, forgetPlaces, readPlaces, waitingPlaces } from './place-details';
 import { forgetReminder, receiveReminder, renderReminderSetting } from './reminder';
 import { goTo } from './screens';
+import { forgetSharedPlaces } from './shared-places';
 import { forgetShares, readShares, sharedAs } from './shares';
 import { linkFailed, openedFromLink, resettingPassword, supabase } from './supabase';
 import { forgetSync, sync } from './sync';
@@ -445,6 +446,7 @@ async function signOut(): Promise<void> {
   forgetPlaces(id);
   forgetShares(id);
   forgetReminder(id);
+  forgetSharedPlaces(id);
   await forgetPhotos();
   if (account) setAccount(null); // unless Supabase's own sign-out message came first
   signOutButton.disabled = false;

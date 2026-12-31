@@ -43,3 +43,17 @@ export async function searchPlaces(text: string, near: Place | null, signal: Abo
     lng: result.lon,
   }));
 }
+
+/** The middle of a suburb, town or postcode. Looks around the given position first, as many share a name. */
+export async function findArea(text: string, near: { lat: number; lng: number } | null): Promise<Place | null> {
+  const areas = near ? [`circle:${near.lng},${near.lat},100000`, ''] : [''];
+  for (const filter of areas) {
+    const params = new URLSearchParams({ text, type: 'locality', format: 'json', limit: '1', bias: 'countrycode:auto', apiKey: key });
+    if (filter) params.set('filter', filter);
+    const response = await fetch(`https://api.geoapify.com/v1/geocode/autocomplete?${params}`);
+    if (!response.ok) throw new Error(`Suburb search failed with status ${response.status}`);
+    const { results = [] } = (await response.json()) as { results?: SearchResult[] };
+    if (results[0]) return { name: results[0].name || results[0].address_line1 || text, lat: results[0].lat, lng: results[0].lon };
+  }
+  return null;
+}

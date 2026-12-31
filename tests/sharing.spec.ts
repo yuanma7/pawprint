@@ -31,7 +31,7 @@ async function openPlace(page: Page, server: Server | null, place: { name: strin
 }
 
 async function addNote(page: Page) {
-  await button(page, 'Edit details').click();
+  await page.getByRole('button', { name: /^(Add|Edit) details$/ }).click();
   await answer(page, 'What kind of place is it?', OUTDOORS);
   await page.getByRole('textbox', { name: 'Good to know' }).fill('Muddy');
 }
@@ -57,7 +57,7 @@ test('asks once whether to share a place, and shows what others would see', asyn
   await page.reload();
   await page.locator('#walks').getByRole('button').click();
   await button(page, 'See place').click();
-  await button(page, 'Edit details').click();
+  await page.getByRole('button', { name: /^(Add|Edit) details$/ }).click();
   await page.getByRole('textbox', { name: 'Good to know' }).fill('Dry');
   await save(page);
   await expect(page.getByText('Details saved')).toBeVisible();
@@ -75,7 +75,7 @@ test('shares anonymously, then with a name, then stops', async ({ page, context 
   expect([...server.shares.values()]).toEqual([{ place_key: 'id:p1', with_name: false }]);
 
   // Later changes are shared too, and the form says so.
-  await button(page, 'Edit details').click();
+  await page.getByRole('button', { name: /^(Add|Edit) details$/ }).click();
   await expect(page.getByText('Other dog owners will see your changes')).toBeVisible();
   await save(page);
   await expect(page.getByText('Saved and shared')).toBeVisible();

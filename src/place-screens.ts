@@ -1,11 +1,12 @@
 import { avatar } from './avatar';
 import { councilPlaceFor } from './council-places';
-import { fromKey, PHONE } from './dates';
+import { agoLabel, fromKey, PHONE } from './dates';
 import { byId, closeOnBackdrop, fitText, line } from './dom';
 import { allDogs, dogNames, type Dog } from './dogs';
+import { whatIsKnown } from './known';
 import { openNewWalk, openWalk } from './log-screen';
 import { photoField, openPhoto } from './photo-field';
-import { dropPhotos, keepDrafts, showPhoto } from './photos';
+import { dropPhotos, keepDrafts, showPhoto, type Album } from './photos';
 import {
   detailsOf,
   hasDetails,
@@ -13,12 +14,13 @@ import {
   placeKey,
   saveDetails,
   type Answers,
-  type Details,
   type Exception,
   type Kind,
 } from './place-details';
 import { EXCEPTIONS, KINDS, lowerFirst, QUESTIONS, reads, visitsLabel, type Topic } from './place-words';
 import type { Place } from './places';
+import { openReport } from './report-sheet';
+import { loadNotes, loadSharedPlaces, sharedPlaceFor, type SharedNote } from './shared-places';
 import { offerShare, renderShareRow, startShareSheet, whoSees } from './share-sheet';
 import { shareOf } from './shares';
 import { currentScreen, goBack, goTo, onScreen, replaceWith, whenSettled } from './screens';
@@ -78,15 +80,9 @@ function fact(topic: Topic, text: string, tips: string[]): HTMLLIElement {
   const item = document.createElement('li');
   item.className = `fact fact-${topic}`;
   // The ones that matter most get a line of their own.
-  item.classList.toggle('is-wide', topic === 'offLeash' || topic === 'dogs');
+  item.classList.toggle('is-wide', topic === 'offLeash' || topic === 'dogs' || tips.length > 0);
   item.append(words);
   return item;
-}
-
-/** The person's own details, or else the council's. Never a mix, so it is clear who said what. */
-function shownDetails(): Details | null {
-  const own = detailsOf(place);
-  return hasDetails(own) ? own : (councilPlaceFor(place)?.details ?? own);
 }
 
 function renderSource(): void {
@@ -97,25 +93,28 @@ function renderSource(): void {
   const checked = checkedOn
     ? `, checked ${fromKey(checkedOn).toLocaleDateString(PHONE, { day: 'numeric', month: 'short', year: 'numeric' })}`
     : '';
-  byId('source-text').textContent = hasDetails(detailsOf(place))
-    ? `These are your own details. ${name} also has a page about this place.`
-    : `From ${name}${checked}. Follow the signs there, as rules can change.`;
+  const isOnly = !hasDetails(detailsOf(place)) && !sharedPlaceFor(place);
+  byId('source-text').textContent = `${isOnly ? 'From' : 'Some of this is from'} ${name}${checked}. Follow the signs there, as rules can change.`;
   byId<HTMLAnchorElement>('source-link').href = url;
 }
 
 function renderFacts(): void {
-  const details = shownDetails();
+  const { details, counts, mixed } = whatIsKnown(place);
   const questions = details?.kind ? QUESTIONS[details.kind] : [];
   const facts: HTMLLIElement[] = [];
   const unknown: string[] = [];
   for (const question of questions) {
-    const text = reads(details!, question);
+    const { topic } = question;
+    const text = mixed.includes(topic) ? `${question.text}: mixed answers` : reads(details!, question);
     if (!text) unknown.push(lowerFirst(question.text));
     else {
-      const isSometimes = question.topic === 'offLeash' && details!.answers.offLeash === 'sometimes';
-      facts.push(fact(question.topic, text, isSometimes ? [details!.times, 'Check the sign when you arrive'].filter(Boolean) : []));
+      const isSometimes = topic === 'offLeash' && details!.answers.offLeash === 'sometimes';
+      const tips = [counts[topic], ...(isSometimes ? [details!.times, 'Check the sign when you arrive'] : [])];
+      facts.push(fact(topic, text, tips.filter((tip) => tip !== undefined && tip !== '') as string[]));
     }
   }
+  // The ones with a line of their own go first, so that the others can sit side by side.
+  facts.sort((a, b) => Number(b.classList.contains('is-wide')) - Number(a.classList.contains('is-wide')));
   byId('facts').replaceChildren(...facts);
   byId('facts').hidden = facts.length === 0;
   const unsure = questions.length === 0 ? 'Not sure yet' : unknown.length ? `Not sure yet: ${unknown.join(', ')}` : '';
@@ -123,23 +122,100 @@ function renderFacts(): void {
   byId('unsure').hidden = unsure === '';
 }
 
-function renderNote(): void {
-  const details = shownDetails();
-  const photos = details?.photos ?? [];
-  byId('good-to-know').hidden = !details?.note && photos.length === 0;
-  byId('spot-note').textContent = details?.note ?? '';
-  byId('spot-note').hidden = !details?.note;
-  byId('spot-photos').hidden = photos.length === 0;
-  byId('spot-photos').replaceChildren(
-    ...photos.map((id, i) => {
-      const button = document.createElement('button');
-      button.type = 'button';
-      button.setAttribute('aria-label', `Open photo ${i + 1} of ${photos.length}`);
-      button.addEventListener('click', () => void openPhoto(id, `Photo of ${place.name}`, 'place'));
-      showPhoto(button, id, 'place');
-      return button;
-    }),
-  );
+const FIRST_NOTES = 3;
+let notes: SharedNote[] = []; // other people's, about this place
+let notesFailed = false;
+let allNotes = false;
+let notesRequest = 0;
+let notesFor = ''; // the place they are about
+
+function noteItem(text: string, by: string, photos: string[], album: Album, reported: SharedNote | null = null): HTMLLIElement {
+  const words = document.createElement('div');
+  if (text) words.append(line('spot-note', text));
+  if (by) words.append(line('note-by', by));
+  if (photos.length > 0) {
+    const row = document.createElement('div');
+    row.className = 'spot-photos';
+    row.append(
+      ...photos.map((id, i) => {
+        const button = document.createElement('button');
+        button.type = 'button';
+        button.setAttribute('aria-label', `Open photo ${i + 1} of ${photos.length}`);
+        button.addEventListener('click', () => void openPhoto(id, `Photo of ${place.name}`, album));
+        showPhoto(button, id, album);
+        return button;
+      }),
+    );
+    words.append(row);
+  }
+  const item = document.createElement('li');
+  item.append(words);
+  if (reported) {
+    const flag = byId<HTMLTemplateElement>('flag').content.firstElementChild!.cloneNode(true) as HTMLButtonElement;
+    flag.setAttribute('aria-label', text ? `Report the note “${text}”` : 'Report these photos');
+    flag.addEventListener('click', () =>
+      openReport(reported, ({ id }) => {
+        notes = notes.map((note) => (note.id === id ? { ...note, reported: true } : note));
+        renderNotes();
+        byId('spot-note-title').focus(); // the button that was tapped has gone
+      }),
+    );
+    item.append(flag);
+  }
+  return item;
+}
+
+/** The person's own note first, then the council's, then other people's. */
+function renderNotes(): void {
+  const own = detailsOf(place);
+  const council = councilPlaceFor(place);
+  const isShared = notes.length > 0;
+  const hasOwn = own !== null && (own.note !== '' || own.photos.length > 0);
+  const items = [
+    ...(hasOwn ? [noteItem(own.note, isShared || council?.details.note ? 'You' : '', own.photos, 'place')] : []),
+    ...(council?.details.note ? [noteItem(council.details.note, isShared || hasOwn ? council.source.name : '', [], 'place')] : []),
+    ...notes.map((note) =>
+      note.reported
+        ? noteItem('You reported this note. We’ll check it.', '', [], 'shared')
+        : noteItem(note.text, `${note.name || 'Anonymous'}, ${agoLabel(note.day)}`, note.photos, 'shared', note),
+    ),
+  ];
+  byId('spot-note-title').textContent = isShared ? 'What people say about this place' : 'Good to know';
+  byId('good-to-know').hidden = items.length === 0 && !notesFailed;
+  byId('notes').replaceChildren(...(allNotes ? items : items.slice(0, FIRST_NOTES)));
+  byId('more-notes').hidden = allNotes || items.length <= FIRST_NOTES;
+  byId('more-notes').textContent = `See all ${items.length}`;
+  byId('notes-failed').hidden = !notesFailed;
+}
+
+byId('more-notes').addEventListener('click', () => {
+  allNotes = true;
+  renderNotes();
+  byId('notes').children[FIRST_NOTES]?.querySelector('button')?.focus();
+});
+
+/** Fetches what others share about the place on show. */
+async function loadOthers(): Promise<void> {
+  const request = ++notesRequest;
+  if (notesFor !== placeKey(place)) {
+    notesFor = placeKey(place);
+    notes = [];
+    notesFailed = allNotes = false;
+    renderNotes();
+  }
+  await loadSharedPlaces();
+  if (request !== notesRequest) return;
+  renderPlace();
+  const shared = sharedPlaceFor(place);
+  if (!shared) {
+    notes = [];
+    return renderNotes();
+  }
+  const found = await loadNotes(shared);
+  if (request !== notesRequest) return;
+  notes = found ?? notes;
+  notesFailed = found === null;
+  renderNotes();
 }
 
 function visit(walk: Walk, everyDog: Dog[]): HTMLLIElement {
@@ -179,8 +255,9 @@ export function renderPlace(): void {
   const link = byId<HTMLAnchorElement>('directions');
   link.hidden = place.lat === undefined || place.lng === undefined;
   if (!link.hidden) link.href = directionsTo(place);
+  byId('edit-details-text').textContent = hasDetails(detailsOf(place)) ? 'Edit details' : 'Add details';
   renderFacts();
-  renderNote();
+  renderNotes();
   renderSource();
   renderShareRow(place);
   const visits = myPlaces().find((mine) => mine.key === placeKey(place))?.visits ?? [];
@@ -302,6 +379,7 @@ function openDetails(which: Place): void {
   timesInput.value = details?.times ?? '';
   noteInput.value = details?.note ?? '';
   photos.set(details?.photos ?? []);
+  byId('details-title').textContent = hasDetails(details) ? 'Edit details' : 'Add details';
   byId('details-place').textContent = which.name;
   byId('who-sees').textContent = whoSees(which);
   goTo('details');
@@ -395,5 +473,6 @@ export function startPlaceScreens(listener: () => void): void {
     renderPlace();
     if (previous !== 'log' && previous !== 'details') byId('place-panel').scrollTop = 0;
     void showMap();
+    void loadOthers();
   });
 }

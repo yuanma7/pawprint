@@ -6,7 +6,7 @@ import { supabase } from './supabase';
 import { currentAccount, newId } from './walks';
 
 /** Where a picture belongs. Pictures of places are stored apart, as those may be shared one day. */
-export type Album = 'walk' | 'dog' | 'place';
+export type Album = 'walk' | 'dog' | 'place' | 'shared'; // shared: a place's, from someone else
 
 const JOBS_KEY = 'pawprint.photo-jobs';
 const QUALITY = 0.82;
@@ -19,8 +19,8 @@ interface Job {
 
 const keyFor = (account: string | null) => (account ? `${JOBS_KEY}.${account}` : JOBS_KEY);
 /** The address of a place's picture leaves out whose it is. */
-function storedAt(account: string, id: string, album: Album = 'walk'): { bucket: string; path: string } {
-  return album === 'place'
+function storedAt(account: string | null, id: string, album: Album = 'walk'): { bucket: string; path: string } {
+  return album === 'place' || album === 'shared'
     ? { bucket: 'place-photos', path: `${id}.jpg` }
     : { bucket: 'photos', path: `${account}/${id}.jpg` };
 }
@@ -195,13 +195,14 @@ async function find(id: string, album: Album): Promise<string | null> {
   try {
     let blob = (await store('readonly', (photos) => photos.get(id))) as Blob | undefined;
     if (!blob) {
-      if (!supabase || !account) return null;
+      if (!supabase || (!account && album !== 'shared')) return null;
       const { bucket, path } = storedAt(account, id, album);
       const { data } = await supabase.storage.from(bucket).download(path);
       // Don't keep it if they signed out while it was loading.
       if (!data || currentAccount() !== account) return null;
       blob = data;
-      await store('readwrite', (photos) => photos.put(data, id)).catch(() => undefined); // still show it
+      // Other people's aren't kept, as they can stop sharing them.
+      if (album !== 'shared') await store('readwrite', (photos) => photos.put(data, id)).catch(() => undefined); // still show it
     }
     if (currentAccount() !== account) return null;
     const address = URL.createObjectURL(blob);

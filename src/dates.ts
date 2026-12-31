@@ -89,6 +89,17 @@ export function shortDate(key: string): string {
   return fromKey(key).toLocaleDateString(PHONE, { month: 'short', day: 'numeric' });
 }
 
+/** "today", "3 days ago", "2 weeks ago" or "September 2026" */
+export function agoLabel(key: string): string {
+  const days = Math.round((fromKey(daysAgo(0)).getTime() - fromKey(key).getTime()) / 86_400_000);
+  if (days < 1) return 'today';
+  if (days === 1) return 'yesterday';
+  if (days < 7) return `${days} days ago`;
+  if (days < 14) return '1 week ago';
+  if (days < 56) return `${Math.floor(days / 7)} weeks ago`;
+  return fromKey(key).toLocaleDateString(PHONE, { month: 'long', year: 'numeric' });
+}
+
 /** "Today", "Yesterday" or "Thu, Dec 24", with the year if it isn't this one. */
 export function dateLabel(key: string): string {
   if (key === daysAgo(0)) return 'Today';
