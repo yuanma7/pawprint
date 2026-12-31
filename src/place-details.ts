@@ -51,6 +51,23 @@ export function placeKey(place: Place): string {
   return (place.id ? `id:${place.id}` : `name:${plainName(place)}`).slice(0, 400);
 }
 
+/** The same id, or the same name close by, as the search can know one place under two ids. */
+export function isSamePlace(place: Place, other: Place): boolean {
+  if (placeKey(place) === placeKey(other)) return true;
+  return plainName(place) === plainName(other) && place.lat !== undefined && isNear(place, other);
+}
+
+/** Within about 300 m, or impossible to tell. */
+function isNear(place: Place, other: Place): boolean {
+  return (
+    place.lat === undefined ||
+    place.lng === undefined ||
+    other.lat === undefined ||
+    other.lng === undefined ||
+    (Math.abs(place.lat - other.lat) < SAME_PLACE_DEGREES && Math.abs(place.lng - other.lng) < SAME_PLACE_DEGREES)
+  );
+}
+
 export function readPlaces(account: string | null): Details[] {
   try {
     const saved: unknown = JSON.parse(localStorage.getItem(keyFor(account)) ?? '[]');
@@ -114,14 +131,8 @@ export function myPlaces(): MyPlace[] {
 export function knownPlace(place: Place): Place | null {
   const places = myPlaces().map((mine) => mine.place);
   const same = places.find((other) => placeKey(other) === placeKey(place));
-  const isNear = (other: Place) =>
-    place.lat === undefined ||
-    place.lng === undefined ||
-    other.lat === undefined ||
-    other.lng === undefined ||
-    (Math.abs(place.lat - other.lat) < SAME_PLACE_DEGREES && Math.abs(place.lng - other.lng) < SAME_PLACE_DEGREES);
   // Prefer one from the search, which has an address and a position.
-  const namesakes = places.filter((other) => plainName(other) === plainName(place) && isNear(other));
+  const namesakes = places.filter((other) => plainName(other) === plainName(place) && isNear(place, other));
   return namesakes.find((other) => other.id && !place.id) ?? same ?? namesakes.find((other) => other.id) ?? null;
 }
 

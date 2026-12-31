@@ -96,14 +96,8 @@ const fromDogRow = ({ created_at, photo_id, ...row }: DogRow): Dog => ({
   synced: true,
 });
 
-interface PlaceRow {
-  place_key: string;
-  name: string;
-  address: string | null;
-  geo_id: string | null;
-  lat: number | null;
-  lng: number | null;
-  kind: string | null;
+/** The answers about a place, as the database keeps them. */
+export interface AnswerColumns {
   off_leash: string | null;
   off_leash_except: string[];
   off_leash_times: string;
@@ -112,7 +106,17 @@ interface PlaceRow {
   water: string | null;
   shade: string | null;
   lights: string | null;
-  dogs_allowed: string | null;
+  dogs_allowed?: string | null;
+}
+
+interface PlaceRow extends AnswerColumns {
+  place_key: string;
+  name: string;
+  address: string | null;
+  geo_id: string | null;
+  lat: number | null;
+  lng: number | null;
+  kind: string | null;
   note: string;
   photo_ids: string[];
   share_asked: boolean;
@@ -146,7 +150,7 @@ const toPlaceRow = ({ key, place, kind, answers, ...details }: Details): PlaceRo
   updated_at: new Date(details.updatedAt).toISOString(),
 });
 
-function fromPlaceRow(row: PlaceRow): Details {
+export function answersFrom(row: AnswerColumns): Pick<Details, 'answers' | 'except' | 'times'> {
   const answers = {
     offLeash: row.off_leash,
     fenced: row.fenced,
@@ -154,8 +158,16 @@ function fromPlaceRow(row: PlaceRow): Details {
     water: row.water,
     shade: row.shade,
     lights: row.lights,
-    dogs: row.dogs_allowed,
+    dogs: row.dogs_allowed ?? null,
   };
+  return {
+    answers: Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer !== null)) as Answers,
+    except: row.off_leash_except as Exception[],
+    times: row.off_leash_times,
+  };
+}
+
+function fromPlaceRow(row: PlaceRow): Details {
   return {
     key: row.place_key,
     place: {
@@ -166,9 +178,7 @@ function fromPlaceRow(row: PlaceRow): Details {
       lng: row.lng ?? undefined,
     },
     kind: row.kind as Kind | null,
-    answers: Object.fromEntries(Object.entries(answers).filter(([, answer]) => answer !== null)) as Answers,
-    except: row.off_leash_except as Exception[],
-    times: row.off_leash_times,
+    ...answersFrom(row),
     note: row.note,
     photos: row.photo_ids,
     shareAsked: row.share_asked,

@@ -853,27 +853,32 @@ h2 + .card {
   margin-top: 12px;
 }
 
-.nearby-bar {
-  width: min(240px, 100%);
-  height: 12px;
-  margin: 20px auto 0;
-  overflow: hidden;
-  background: var(--butter);
-  border-radius: 6px;
+.nearby-shared,
+.source {
+  color: var(--saddle);
+  font-size: 15px;
+  line-height: 20px;
 }
 
-.nearby-bar div {
-  height: 100%;
-  background: var(--marigold);
-  border-radius: 6px;
+.nearby-shared {
+  margin-top: 20px;
 }
 
-.nearby-count {
-  min-height: 24px;
-  margin: 8px 0 12px;
+.nearby-problem {
+  padding: 48px 32px 24px;
+}
+
+.source {
+  margin-top: -12px;
+}
+
+.source a {
+  display: inline-block;
+  padding: 12px 0;
+  color: var(--bark);
   font-size: 16px;
-  font-weight: 600;
-  line-height: 24px;
+  font-weight: 700;
+  text-underline-offset: 4px;
 }
 
 /* Edit details */

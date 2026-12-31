@@ -275,7 +275,8 @@ form.addEventListener('submit', async (event) => {
     onChange();
   };
   const message = walk ? 'Walk updated' : 'Walk logged';
-  if (!place || known) return leave(message, walk ? null : undo);
+  // From a place's own page there is no need to ask, as its details are right there.
+  if (!place || known || openedAt) return leave(message, walk ? null : undo);
 
   // The first walk at a place is the best time to say what it is like.
   goTo('walks');

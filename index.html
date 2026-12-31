@@ -218,20 +218,11 @@
               <p id="no-match-text" class="empty-text"></p>
               <button type="button" id="clear-search" class="secondary"></button>
             </div>
+            <p id="nearby-shared" class="nearby-shared" hidden></p>
           </div>
-          <div id="nearby" class="empty no-places" hidden>
-            <svg aria-hidden="true" width="160" height="136" viewBox="0 0 160 136" fill="none" stroke-linejoin="round" stroke-linecap="round">
-              <path d="M14 58l42-14 48 14 42-14v68l-42 14-48-14-42 14z" fill="#FFF4DA" stroke="#2B1B0E" stroke-width="5" />
-              <path d="M56 44v68M104 58v68" stroke="#2B1B0E" stroke-width="4" />
-              <path d="M26 98c14-14 22 6 40-8s20-8 32-2" stroke="#C77700" stroke-width="5" stroke-dasharray="1 10" />
-              <path d="M112 88c18-20 26-30 26-44a26 26 0 1 0-52 0c0 14 8 24 26 44z" fill="#FFC233" stroke="#2B1B0E" stroke-width="5" />
-              <use href="#icon-paw" width="32" height="32" transform="translate(98 28) scale(.88)" fill="#2B1B0E" />
-            </svg>
-            <h2 class="empty-title">Nearby is coming soon</h2>
-            <p class="empty-text">It opens when dog owners have shared 50 places on Pawprint. You can help by sharing one of yours.</p>
-            <div id="nearby-bar" class="nearby-bar" aria-hidden="true" hidden><div id="nearby-progress"></div></div>
-            <p id="nearby-count" class="nearby-count" role="status"></p>
-            <button type="button" id="go-to-mine" class="secondary">Go to My places</button>
+          <div id="nearby-problem" class="no-match nearby-problem" hidden>
+            <p id="nearby-problem-text" class="empty-text" role="status"></p>
+            <button type="button" id="try-again" class="secondary">Try again</button>
           </div>
           <div id="no-places" class="empty no-places" hidden>
             <svg aria-hidden="true" width="160" height="136" viewBox="0 0 160 136" fill="none" stroke-linejoin="round" stroke-linecap="round">
@@ -508,6 +499,10 @@
               <div id="spot-photos" class="spot-photos"></div>
             </div>
           </section>
+          <div id="source" class="source" hidden>
+            <p id="source-text"></p>
+            <a id="source-link" target="_blank" rel="noopener">See the council’s page</a>
+          </div>
           <div id="share-row" class="share-row" hidden>
             <p id="share-text"></p>
             <button type="button" id="open-share" class="text-button"></button>

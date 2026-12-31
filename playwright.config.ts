@@ -24,7 +24,7 @@ export default defineConfig({
     },
     {
       name: 'with-account',
-      testMatch: ['account.spec.ts', 'photos.spec.ts', 'place-sync.spec.ts', 'sharing.spec.ts'],
+      testMatch: ['account.spec.ts', 'photos.spec.ts', 'place-sync.spec.ts', 'sharing.spec.ts', 'nearby.spec.ts'],
       use: { ...phone, baseURL: 'http://localhost:4174' },
     },
     // Checks the files in supabase/migrations on a throwaway database. No browser needed.

@@ -121,3 +121,16 @@ test('counts different places, and tells everyone only the number', async () => 
   expect(await count()).toBe(2);
   expect(await count(SAM)).toBe(2);
 });
+
+test('lets everyone read council places, and nobody change them', async () => {
+  for (const user of [null, SAM]) {
+    const rows = await as(user, 'select * from council_places');
+    expect(rows.length).toBeGreaterThan(0);
+    for (const row of rows) expect(String(row.source_url)).toMatch(/^https:\/\/[\w./?=-]+\.vic\.gov\.au\//);
+    await expect(as(user, "update council_places set off_leash = 'yes'")).rejects.toThrow('permission denied');
+    await expect(as(user, 'delete from council_places')).rejects.toThrow('permission denied');
+    await expect(as(user, "insert into council_places (geo_id, name) values ('x', 'x')")).rejects.toThrow('permission denied');
+  }
+  // They aren't shared by anyone, so they don't count.
+  expect(await count()).toBe(0);
+});

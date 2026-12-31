@@ -34,6 +34,7 @@ export async function fakeSupabase(context: BrowserContext) {
     placePhotos: new Map<string, Buffer>(), // by path
     shares: new Map<string, { place_key: string; with_name: boolean }>(), // by place key
     sharedPlaces: 0, // by everyone
+    councilPlaces: [] as object[],
     photosDown: false,
     loseNextPhotoAnswer: false, // the photo arrives, but the app doesn't hear about it
     password: 'walk-the-dog', // for USER's account
@@ -131,6 +132,7 @@ export async function fakeSupabase(context: BrowserContext) {
       }
       return reply([...server.shares.values()]);
     }
+    if (url.pathname === '/rest/v1/council_places') return reply(server.councilPlaces);
     if (url.pathname === '/rest/v1/rpc/shared_place_count') return reply(server.sharedPlaces);
     if (url.pathname === '/rest/v1/walks') {
       if (request.method() === 'POST') {

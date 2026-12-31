@@ -1,4 +1,6 @@
 import { avatar } from './avatar';
+import { councilPlaceFor } from './council-places';
+import { fromKey, PHONE } from './dates';
 import { byId, closeOnBackdrop, fitText, line } from './dom';
 import { allDogs, dogNames, type Dog } from './dogs';
 import { openNewWalk, openWalk } from './log-screen';
@@ -11,6 +13,7 @@ import {
   placeKey,
   saveDetails,
   type Answers,
+  type Details,
   type Exception,
   type Kind,
 } from './place-details';
@@ -80,8 +83,28 @@ function fact(topic: Topic, text: string, tips: string[]): HTMLLIElement {
   return item;
 }
 
+/** The person's own details, or else the council's. Never a mix, so it is clear who said what. */
+function shownDetails(): Details | null {
+  const own = detailsOf(place);
+  return hasDetails(own) ? own : (councilPlaceFor(place)?.details ?? own);
+}
+
+function renderSource(): void {
+  const council = councilPlaceFor(place);
+  byId('source').hidden = council === null;
+  if (!council) return;
+  const { name, url, checkedOn } = council.source;
+  const checked = checkedOn
+    ? `, checked ${fromKey(checkedOn).toLocaleDateString(PHONE, { day: 'numeric', month: 'short', year: 'numeric' })}`
+    : '';
+  byId('source-text').textContent = hasDetails(detailsOf(place))
+    ? `These are your own details. ${name} also has a page about this place.`
+    : `From ${name}${checked}. Follow the signs there, as rules can change.`;
+  byId<HTMLAnchorElement>('source-link').href = url;
+}
+
 function renderFacts(): void {
-  const details = detailsOf(place);
+  const details = shownDetails();
   const questions = details?.kind ? QUESTIONS[details.kind] : [];
   const facts: HTMLLIElement[] = [];
   const unknown: string[] = [];
@@ -101,7 +124,7 @@ function renderFacts(): void {
 }
 
 function renderNote(): void {
-  const details = detailsOf(place);
+  const details = shownDetails();
   const photos = details?.photos ?? [];
   byId('good-to-know').hidden = !details?.note && photos.length === 0;
   byId('spot-note').textContent = details?.note ?? '';
@@ -158,6 +181,7 @@ export function renderPlace(): void {
   if (!link.hidden) link.href = directionsTo(place);
   renderFacts();
   renderNote();
+  renderSource();
   renderShareRow(place);
   const visits = myPlaces().find((mine) => mine.key === placeKey(place))?.visits ?? [];
   const everyDog = allDogs();
