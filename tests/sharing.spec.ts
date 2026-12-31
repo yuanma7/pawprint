@@ -163,26 +163,6 @@ test('a guest can keep details, but needs an account to share', async ({ page, c
   expect(server.shares.size).toBe(0);
 });
 
-test('shows how close Nearby is to opening', async ({ page, context }) => {
-  const server = await fakeSupabase(context);
-  server.sharedPlaces = 12;
-  await continueAsGuest(page);
-  await button(page, 'Places').click();
-  await expect(button(page, 'My places')).toHaveAttribute('aria-pressed', 'true');
-  await button(page, 'Nearby').click();
-  await expect(page.getByRole('heading', { name: 'Nearby is coming soon' })).toBeVisible();
-  await expect(page.getByText('12 of 50 places shared')).toBeVisible();
-  await expect(page.getByRole('heading', { name: 'No places yet' })).toBeHidden();
-  await button(page, 'Go to My places').click();
-  await expect(page.getByRole('heading', { name: 'No places yet' })).toBeVisible();
-
-  // It never shows a made-up number.
-  server.down = true;
-  await button(page, 'Nearby').click();
-  await expect(page.getByText("The number of shared places couldn't load.")).toBeVisible();
-  await expect(page.getByText(/of 50 places shared/)).toBeHidden();
-});
-
 test('forgets what was shared when signing out', async ({ page, context }) => {
   const server = await fakeSupabase(context);
   await openPlace(page, server);

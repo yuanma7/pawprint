@@ -1,6 +1,6 @@
+import { councilPlaces, loadCouncilPlaces, type CouncilPlace } from './council-places';
 import { byId, closeOnBackdrop, line } from './dom';
 import { openNewWalk } from './log-screen';
-import { showNearbyCount } from './nearby';
 import { myPlaces, type Details, type MyPlace } from './place-details';
 import { FILTERS, summary, visitsLabel, type Filter } from './place-words';
 import type { PlacesMap } from './places-map';
@@ -21,20 +21,35 @@ const mapBox = byId('places-map');
 
 let filters: Filter[] = [];
 let distance = 0; // km, or 0 for any
-let sort: Sort = 'last';
+let mineSort: Sort = 'last';
+let nearbySort: Sort = 'near';
 let group: string[] | null = null; // keys of the places close together that were tapped on the map
 let shown = PER_PAGE;
 let me: Position | null = null;
 let nearby = false; // looking at Nearby, not My places
+let loading = false;
+let sharedCount: number | null = null; // places shared by dog owners, everywhere
+
+const GOAL = 50; // how many shared places it takes to show them here
+
+/** The places in this list: my own, or the councils'. */
+const everyPlace = (): (MyPlace | CouncilPlace)[] => (nearby ? councilPlaces() : myPlaces());
+
+/** How the list is sorted. Nearest needs to know where the phone is, so it falls back to names. */
+function currentSort(): Sort {
+  if (!nearby) return mineSort;
+  return nearbySort === 'near' && !me ? 'name' : nearbySort;
+}
 
 // ---------- Which places ----------
 
 const passes = (details: Details | null) => filters.every((filter) => details !== null && filter.fits(details));
 
 /** The places that fit the search and filters, in order. */
-function matches(): MyPlace[] {
+function matches(): (MyPlace | CouncilPlace)[] {
+  const sort = currentSort();
   const text = search.value.trim().toLowerCase();
-  const found = myPlaces().filter(
+  const found = everyPlace().filter(
     ({ place, details }) =>
       `${place.name} ${place.address ?? ''}`.toLowerCase().includes(text) &&
       passes(details) &&
@@ -63,10 +78,14 @@ function restart(keepGroup = false): void {
 
 // ---------- The list ----------
 
-function item({ place, visits, details }: MyPlace): HTMLLIElement {
+function item(listed: MyPlace | CouncilPlace): HTMLLIElement {
+  const { place, visits, details } = listed;
   const km = me ? kmBetween(me, place) : Infinity;
-  const been = visitsLabel(visits);
-  const away = sort === 'near' && km < Infinity ? `${km.toFixed(1)} km away, ${been}` : been;
+  const about = 'source' in listed ? `From ${listed.source.name}` : visitsLabel(visits);
+  const away =
+    (nearby || currentSort() === 'near') && km < Infinity
+      ? `${km.toFixed(1)} km away, ${about.charAt(0).toLowerCase()}${about.slice(1)}`
+      : about;
   const info = document.createElement('span');
   info.className = 'walk-info';
   info.append(
@@ -88,8 +107,16 @@ export function renderPlaces(): void {
   byId('places-switch').hidden = supabase === null;
   byId('show-nearby').setAttribute('aria-pressed', String(nearby));
   byId('show-mine').setAttribute('aria-pressed', String(!nearby));
-  byId('nearby').hidden = !nearby;
-  const total = nearby ? 0 : myPlaces().length;
+  const total = everyPlace().length;
+  byId('nearby-problem').hidden = !nearby || total > 0;
+  byId('nearby-problem-text').textContent = loading
+    ? 'Finding places…'
+    : "Places couldn't load. Check your signal and try again.";
+  byId('try-again').hidden = loading;
+  byId('nearby-shared').hidden = !nearby || total === 0;
+  byId('nearby-shared').textContent =
+    `Places shared by dog owners will show up here once there are ${GOAL}.` +
+    (sharedCount === null ? '' : ` So far there ${sharedCount === 1 ? 'is' : 'are'} ${sharedCount}.`);
   const found = matches();
   const inList = group ? found.filter(({ key }) => group!.includes(key)) : found;
   const count = filterCount();
@@ -102,7 +129,7 @@ export function renderPlaces(): void {
   const isNarrowed = count > 0 || group !== null || search.value.trim() !== '';
   byId('places-count').textContent = isNarrowed
     ? `${inList.length} of ${total} places`
-    : `${total} ${total === 1 ? 'place' : 'places'} you’ve been to`;
+    : `${total} ${total === 1 ? 'place' : 'places'} ${nearby ? 'to walk' : 'you’ve been to'}`;
   byId('places').replaceChildren(...inList.slice(0, shown).map(item));
   byId('places').hidden = inList.length === 0;
 
@@ -121,8 +148,8 @@ export function renderPlaces(): void {
   byId('open-filters').setAttribute('aria-label', count ? `Filters, ${count} on` : 'Filters');
   byId('open-filters').classList.toggle('is-on', count > 0);
   byId('filters-text').textContent = count ? `Filters (${count})` : 'Filters';
-  byId('sort-text').textContent = SORTS[sort];
-  byId('open-sort').setAttribute('aria-label', `Sort by, now ${SORTS[sort]}`);
+  byId('sort-text').textContent = SORTS[currentSort()];
+  byId('open-sort').setAttribute('aria-label', `Sort by, now ${SORTS[currentSort()]}`);
   void showMap(found);
 }
 
@@ -135,7 +162,7 @@ let mapRequest = 0;
 async function showMap(found: MyPlace[]): Promise<void> {
   const request = ++mapRequest;
   const onMap = found.filter(({ place }) => place.lat !== undefined && place.lng !== undefined);
-  const hasAny = myPlaces().some(({ place }) => place.lat !== undefined);
+  const hasAny = everyPlace().some(({ place }) => place.lat !== undefined);
   mapBox.hidden = !hasAny || mapFailed;
   if (mapBox.hidden) return;
   const fail = () => {
@@ -265,14 +292,18 @@ closeOnBackdrop(filterSheet);
 
 function renderSorts(): void {
   byId('sorts').replaceChildren(
-    ...Object.entries(SORTS).map(([value, text]) =>
-      option(text, sort === value, async () => {
-        if (value === 'near' && !(await locate(byId('sort-message')))) return;
-        sort = value as Sort;
-        sortSheet.close();
-        restart(true);
-      }),
-    ),
+    ...Object.entries(SORTS)
+      // How often I've been doesn't sort places I may never have been to.
+      .filter(([value]) => !nearby || value === 'near' || value === 'name')
+      .map(([value, text]) =>
+        option(text, currentSort() === value, async () => {
+          if (value === 'near' && !(await locate(byId('sort-message')))) return;
+          if (nearby) nearbySort = value as Sort;
+          else mineSort = value as Sort;
+          sortSheet.close();
+          restart(true);
+        }),
+      ),
   );
 }
 
@@ -299,28 +330,46 @@ byId('more-places').addEventListener('click', () => {
 });
 byId('first-walk').addEventListener('click', () => openNewWalk());
 
+async function loadNearby(): Promise<void> {
+  if (!supabase || loading) return;
+  loading = true;
+  renderPlaces();
+  await loadCouncilPlaces();
+  loading = false;
+  renderPlaces();
+  const { data } = await supabase.rpc('shared_place_count');
+  sharedCount = typeof data === 'number' ? data : null;
+  renderPlaces();
+}
+
 function switchTo(isNearby: boolean): void {
   nearby = isNearby;
-  byId('places-panel').scrollTop = 0;
-  renderPlaces();
-  if (nearby) void showNearbyCount();
+  restart();
+  if (!nearby) return;
+  void loadNearby();
+  // Nearby means near them, so this is a good time to ask. Without it, the list is in order of name.
+  if (!me) {
+    void findMe().then((position) => {
+      me = position ?? me;
+      if (position) renderPlaces();
+    });
+  }
 }
 byId('show-nearby').addEventListener('click', () => switchTo(true));
 byId('show-mine').addEventListener('click', () => switchTo(false));
-byId('go-to-mine').addEventListener('click', () => switchTo(false));
+byId('try-again').addEventListener('click', () => void loadNearby());
 
 /** Forgets the search and filters, for the next person to sign in. */
 export function resetPlaces(): void {
   search.value = '';
   clearFilters();
   group = null;
-  sort = 'last';
+  mineSort = 'last';
+  nearbySort = 'near';
   me = null;
   nearby = false;
 }
 
 onScreen((screen) => {
-  if (screen !== 'places') return;
-  renderPlaces();
-  if (nearby) void showNearbyCount(); // it may have gone up
+  if (screen === 'places') renderPlaces();
 });
