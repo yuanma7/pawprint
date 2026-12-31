@@ -39,6 +39,7 @@ export async function fakeSupabase(context: BrowserContext) {
     loseNextPhotoAnswer: false, // the photo arrives, but the app doesn't hear about it
     password: 'walk-the-dog', // for USER's account
     firstName: 'Sam', // of USER
+    settings: {} as Record<string, unknown>, // of USER, such as when to be reminded
     emails: [] as string[], // what kind was sent, and to whom
     emailStatus: 200,
     down: false,
@@ -52,7 +53,7 @@ export async function fakeSupabase(context: BrowserContext) {
 
     if (request.method() === 'OPTIONS') return route.fulfill({ status: 204, headers: HEADERS });
     if (server.down) return route.abort('internetdisconnected');
-    const user = () => ({ ...USER, user_metadata: server.firstName ? { first_name: server.firstName } : {} });
+    const user = () => ({ ...USER, user_metadata: { ...server.settings, ...(server.firstName ? { first_name: server.firstName } : {}) } });
     const fail = (status: number, code: string) => reply({ code, error_code: code, message: code }, status);
     if (url.pathname === '/auth/v1/token') {
       const { email, password } = request.postDataJSON();
@@ -72,7 +73,9 @@ export async function fakeSupabase(context: BrowserContext) {
       if (request.method() === 'PUT') {
         const { password, data } = request.postDataJSON();
         if (password) server.password = password;
-        if (data) server.firstName = data.first_name;
+        const { first_name: firstName = server.firstName, ...settings } = data ?? {};
+        server.firstName = firstName;
+        Object.assign(server.settings, settings);
       }
       return reply(user());
     }

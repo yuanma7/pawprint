@@ -31,6 +31,10 @@ export function shareOf(place: Place): Share | null {
   return readShares(currentAccount()).find((share) => share.key === key) ?? null;
 }
 
+/** How a place is shared, by someone with this first name. */
+export const sharedAs = ({ withName }: Share, name: string): string =>
+  withName ? `Shared as ${name || 'you'}` : 'Shared anonymously';
+
 /** They are all in the database, so none are lost. */
 export function forgetShares(account: string): void {
   localStorage.removeItem(keyFor(account));

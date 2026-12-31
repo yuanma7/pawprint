@@ -120,7 +120,7 @@ test('asks for a first name before sharing with one', async ({ page, context }) 
   await save(page);
   await button(page, 'Share with my first name').click();
   await page.getByRole('textbox', { name: 'First name' }).fill('Robin');
-  await page.getByRole('dialog', { name: 'Your first name' }).getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('dialog', { name: 'Your name' }).getByRole('button', { name: 'Save' }).click();
   expect(server.shares.size).toBe(0); // they still choose
   await button(page, 'Share as Robin').click();
   await expect(page.locator('#toast')).toContainText('Shared as Robin');

@@ -1,10 +1,11 @@
 import { isAuthError, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
-import { byId, closeOnBackdrop } from './dom';
+import { byId, closeOnBackdrop, line } from './dom';
 import { adoptLocalDogs, forgetDogs, readDogs, waitingDogs } from './dogs';
 import { adoptLocalPhotos, forgetPhotos, waitingPhotos } from './photos';
-import { adoptLocalPlaces, forgetPlaces, waitingPlaces } from './place-details';
+import { adoptLocalPlaces, forgetPlaces, readPlaces, waitingPlaces } from './place-details';
+import { forgetReminder, receiveReminder, renderReminderSetting } from './reminder';
 import { goTo } from './screens';
-import { forgetShares } from './shares';
+import { forgetShares, readShares, sharedAs } from './shares';
 import { linkFailed, openedFromLink, resettingPassword, supabase } from './supabase';
 import { forgetSync, sync } from './sync';
 import { showToast } from './toast';
@@ -342,10 +343,39 @@ byId('name-form').addEventListener('submit', async (event) => {
   nameSheet.close();
 });
 
+function renderShared(): void {
+  byId('shared').hidden = account === null; // guests can't share
+  if (!account) return;
+  const details = new Map(readPlaces(account.id).map((known) => [known.key, known.place]));
+  const shared = readShares(account.id)
+    .flatMap((share) => ({ share, place: details.get(share.key) }))
+    .flatMap(({ share, place }) => (place ? [{ share, place }] : []))
+    .sort((a, b) => a.place.name.localeCompare(b.place.name));
+  byId('none-shared').hidden = shared.length > 0;
+  byId('shared-places').hidden = shared.length === 0;
+  byId('shared-places').replaceChildren(
+    ...shared.map(({ share, place }) => {
+      const button = document.createElement('button');
+      button.type = 'button';
+      const text = line('walk-info', '');
+      text.append(line('shared-name', place.name), line('shared-how', sharedAs(share, firstName())));
+      button.append(text);
+      button.addEventListener('click', () => goTo('place', place));
+      const item = document.createElement('li');
+      item.append(button);
+      return item;
+    }),
+  );
+}
+
 export function renderAccount(): void {
-  byId('account-title').textContent = account ? account.name || 'Signed in as' : "You're a guest";
+  const initial = account?.name.trim().charAt(0).toUpperCase() ?? '';
+  byId('account-initial').textContent = initial;
+  byId('account-person').toggleAttribute('hidden', initial !== '');
+  byId('account-title').textContent = account ? account.name || 'Signed in as' : 'You’re a guest';
   byId('change-name').hidden = account === null;
-  byId('change-name').textContent = account?.name ? 'Change first name' : 'Add first name';
+  renderReminderSetting();
+  renderShared();
   byId('guest-actions').hidden = account !== null;
   signOutButton.hidden = account === null;
   if (!account) {
@@ -386,6 +416,7 @@ async function signOut(): Promise<void> {
   forgetDogs(id);
   forgetPlaces(id);
   forgetShares(id);
+  forgetReminder(id);
   await forgetPhotos();
   if (account) setAccount(null); // unless Supabase's own sign-out message came first
   signOutButton.disabled = false;
@@ -422,6 +453,7 @@ export function startAccount(listener: () => void): void {
         }
         if (account?.id !== id || account.email !== email) setAccount({ id, email, name });
         else if (account.name !== name) setName(name);
+        receiveReminder(id, details);
         void sync();
       } else if (event === 'SIGNED_OUT' && account) {
         setAccount(null);

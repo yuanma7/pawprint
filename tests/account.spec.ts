@@ -414,7 +414,7 @@ test('shows the first name, and lets people add or change it', async ({ page, co
   await page.goto('/');
   await signIn(page, 'walk-the-dog');
   await page.getByRole('button', { name: 'Account', exact: true }).click();
-  await page.getByRole('button', { name: 'Add first name' }).click();
+  await page.getByRole('button', { name: 'Edit your name' }).click();
   await page.getByRole('dialog').getByLabel('First name').fill('Sam');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { name: 'Sam' })).toBeVisible();
@@ -425,8 +425,91 @@ test('shows the first name, and lets people add or change it', async ({ page, co
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sam' })).toBeVisible();
   server.down = true;
-  await page.getByRole('button', { name: 'Change first name' }).click();
+  await page.getByRole('button', { name: 'Edit your name' }).click();
   await page.getByRole('dialog').getByLabel('First name').fill('Alex');
   await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText("Couldn't connect.")).toBeVisible();
+});
+
+test('changes the walk reminder, on every device', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await page.goto('/');
+  await signIn(page, 'walk-the-dog');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  const isOn = page.getByRole('switch', { name: 'Walk reminder' });
+  const times = page.getByRole('group', { name: 'Remind me at' });
+  await expect(isOn).toHaveAttribute('aria-checked', 'true');
+  await expect(times.getByRole('button', { name: '6 PM' })).toHaveAttribute('aria-pressed', 'true');
+  await times.getByRole('button', { name: '12 PM' }).click();
+  await expect.poll(() => server.settings).toMatchObject({ remind: true, remind_at: 12 });
+  await isOn.click();
+  await expect(times).toBeHidden();
+  await expect.poll(() => server.settings).toMatchObject({ remind: false, remind_at: 12 });
+
+  // Another device gets it when signing in there.
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await page.evaluate(() => localStorage.clear());
+  server.settings = { remind: true, remind_at: 20 };
+  await signIn(page, 'walk-the-dog');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(isOn).toHaveAttribute('aria-checked', 'true');
+  await expect(times.getByRole('button', { name: '8 PM' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('keeps a reminder changed without a signal, and sends it later', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await page.goto('/');
+  await signIn(page, 'walk-the-dog');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await page.waitForLoadState('networkidle');
+  server.down = true;
+  await page.getByRole('button', { name: '8 PM' }).click();
+  await expect(page.getByRole('button', { name: '8 PM' })).toHaveAttribute('aria-pressed', 'true');
+  await page.waitForTimeout(300);
+  server.down = false;
+  await page.reload();
+  await expect.poll(() => server.settings).toMatchObject({ remind: true, remind_at: 20 });
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByRole('button', { name: '8 PM' })).toHaveAttribute('aria-pressed', 'true');
+});
+
+test('a guest can turn the walk reminder off', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await continueAsGuest(page);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByRole('heading', { name: 'You’re a guest' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Places you’ve shared' })).toBeHidden();
+  await page.getByRole('switch', { name: 'Walk reminder' }).click();
+  await page.reload();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByRole('switch', { name: 'Walk reminder' })).toHaveAttribute('aria-checked', 'false');
+});
+
+test('lists the places this account shares', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await context.route('https://tiles.openfreemap.org/**', (route) => route.abort());
+  await page.goto('/');
+  await signIn(page, 'walk-the-dog');
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByText('Nothing shared yet.')).toBeVisible();
+
+  const place = (key: string, name: string) => ({
+    place_key: key, name, address: '1 River Road', geo_id: key, lat: 10.5, lng: 20.5, kind: 'outdoors', off_leash: 'yes',
+    off_leash_except: [], off_leash_times: '', fenced: null, swimming: null, water: null, shade: null, lights: null,
+    dogs_allowed: null, note: '', photo_ids: [], share_asked: true, updated_at: '2026-06-01T00:00:00Z',
+  });
+  server.places.set('id:a', place('id:a', 'Creek Park'));
+  server.places.set('id:b', place('id:b', 'Mill Lane'));
+  server.shares.set('id:a', { place_key: 'id:a', with_name: false });
+  server.shares.set('id:b', { place_key: 'id:b', with_name: true });
+  await page.reload();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.locator('#shared-places').getByRole('button')).toHaveText([
+    /Creek Park\s*Shared anonymously/,
+    /Mill Lane\s*Shared as Sam/,
+  ]);
+  await page.locator('#shared-places').getByRole('button').first().click();
+  await expect(page.getByRole('heading', { name: 'Creek Park' })).toBeVisible();
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(page.getByText(USER.email)).toBeVisible();
 });

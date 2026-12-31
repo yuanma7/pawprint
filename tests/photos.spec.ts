@@ -37,7 +37,7 @@ test('a guest can keep photos of a walk on this device', async ({ page, context 
   await page.getByLabel('Add photos').setInputFiles([await photo(page), await photo(page, 'b.jpg', 'red')]);
   await expect(shots(page)).toHaveCount(2);
   await save(page);
-  await expect(page.getByText('Walk logged')).toBeVisible();
+  await expect(page.getByText('Walk logged', { exact: true })).toBeVisible();
 
   await page.reload();
   await expect(page.getByRole('img', { name: '2 photos' })).toBeVisible();

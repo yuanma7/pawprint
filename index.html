@@ -124,6 +124,10 @@
         </header>
         <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
         <main class="panel">
+          <section id="reminder" class="reminder" aria-label="Walk reminder" hidden>
+            <h2 id="reminder-text"></h2>
+            <button type="button" id="not-today">Not today</button>
+          </section>
           <section id="week" class="week" aria-label="Last 7 days">
             <div id="week-days" class="week-days">
               <div>
@@ -179,12 +183,12 @@
       <div id="screen-places" class="screen" hidden>
         <header class="header">
           <h1 tabindex="-1">Places</h1>
-        </header>
-        <div class="places-head">
-          <div id="places-switch" class="days places-switch" role="group" aria-label="Which places">
+          <div id="places-switch" class="days places-switch" role="group" aria-label="Which places to show">
             <button type="button" id="show-nearby">Nearby</button>
             <button type="button" id="show-mine">My places</button>
           </div>
+        </header>
+        <div class="places-head">
           <div id="place-tools" class="place-tools">
             <input
               id="place-search"
@@ -243,8 +247,10 @@
 
       <div id="screen-dogs" class="screen" hidden>
         <header class="header">
-          <h1 tabindex="-1">Dogs</h1>
+          <h1 tabindex="-1">Pawprint</h1>
+          <svg class="dog" aria-hidden="true"><use href="#dog" /></svg>
         </header>
+        <svg class="paws" aria-hidden="true"><use href="#paws" /></svg>
         <main class="panel">
           <ul id="dogs" class="dogs"></ul>
           <div id="no-dogs" class="empty no-dogs">
@@ -267,28 +273,42 @@
       </div>
 
       <div id="screen-account" class="screen" hidden>
-        <header class="header">
-          <h1 tabindex="-1">Account</h1>
-        </header>
-        <main class="panel">
-          <div class="account-card">
-            <span class="account-icon">
-              <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><use href="#icon-person" /></svg>
-            </span>
-            <div>
-              <h2 id="account-title"></h2>
-              <p id="account-email"></p>
-              <button type="button" id="change-name" class="text-button" aria-haspopup="dialog"></button>
-            </div>
+        <header class="header account-header">
+          <h1 class="unseen" tabindex="-1">Account</h1>
+          <span class="account-icon" aria-hidden="true">
+            <span id="account-initial"></span>
+            <svg id="account-person" class="icon" viewBox="0 0 24 24"><use href="#icon-person" /></svg>
+          </span>
+          <div class="account-who">
+            <h2 id="account-title"></h2>
+            <p id="account-email"></p>
           </div>
+          <button type="button" id="change-name" aria-label="Edit your name" aria-haspopup="dialog">Edit</button>
+        </header>
+        <main class="panel account-panel">
           <p id="account-waiting" class="account-waiting" hidden></p>
+          <section class="card reminder-setting">
+            <div class="reminder-row">
+              <div>
+                <h2 id="reminder-label">Walk reminder</h2>
+                <p>If a dog has no walk logged that day</p>
+              </div>
+              <button type="button" id="reminder-switch" class="switch" role="switch" aria-labelledby="reminder-label"></button>
+            </div>
+            <div id="reminder-hours" class="reminder-hours" role="group" aria-label="Remind me at"></div>
+          </section>
+          <section id="shared" aria-labelledby="shared-title">
+            <h2 id="shared-title">Places you’ve shared</h2>
+            <ul id="shared-places" class="walks shared-places"></ul>
+            <p id="none-shared" class="none-shared">Nothing shared yet. Your places are private until you share them.</p>
+          </section>
+          <button type="button" id="sign-out" class="secondary">Sign out</button>
         </main>
         <div class="actions">
           <div id="guest-actions">
             <button type="button" id="guest-create" class="submit">Create account</button>
             <button type="button" id="guest-sign-in" class="secondary">Sign in</button>
           </div>
-          <button type="button" id="sign-out" class="secondary">Sign out</button>
         </div>
       </div>
 
@@ -733,7 +753,8 @@
 
     <dialog id="name-sheet" class="sheet" aria-labelledby="name-title">
       <form id="name-form" class="sheet-body" novalidate>
-        <h2 id="name-title">Your first name</h2>
+        <h2 id="name-title">Your name</h2>
+        <p class="sheet-text is-quiet">Other dog owners only see this when you share with your name.</p>
         <div class="field sheet-field">
           <label class="label" for="new-name">First name</label>
           <input id="new-name" class="text-input" type="text" maxlength="40" autocomplete="given-name" />

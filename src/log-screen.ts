@@ -143,7 +143,7 @@ function renderPlaceLink(): void {
   byId('see-place').hidden = editing === null || !place || !knownPlace(place);
 }
 
-function open(walk: Walk | null, at: Place | null): void {
+function open(walk: Walk | null, at: Place | null, dogIds: string[] = []): void {
   hideToast();
   clearError();
   editing = walk;
@@ -154,7 +154,7 @@ function open(walk: Walk | null, at: Place | null): void {
   date = walk?.date ?? start.date;
   time = walk ? (walk.time ?? null) : start.time;
   const dogs = loadDogs();
-  picked = new Set(walk ? walk.dogs : dogs.length === 1 ? [dogs[0].id] : []);
+  picked = new Set(walk ? walk.dogs : dogs.length === 1 ? [dogs[0].id] : dogIds);
   minutesInput.value = String(walk?.minutes ?? DEFAULT_MINUTES);
   noteInput.value = walk?.note ?? '';
   photoRow.set(walk?.photos ?? []);
@@ -169,9 +169,9 @@ function open(walk: Walk | null, at: Place | null): void {
   setPlace(walk ? (walk.place ?? null) : at);
 }
 
-/** Opens the form for a new walk, at a place if it is opened from that place's page. */
-export function openNewWalk(at: Place | null = null): void {
-  open(null, at);
+/** Opens the form for a new walk, at a place if it is opened from that place's page, with these dogs chosen. */
+export function openNewWalk(at: Place | null = null, dogIds: string[] = []): void {
+  open(null, at, dogIds);
 }
 
 export function openWalk(walk: Walk): void {

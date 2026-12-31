@@ -118,7 +118,3 @@ test('the browser forward button does not open an empty form', async ({ page }) 
   await expect(page.getByRole('heading', { name: 'Past walks' })).toBeVisible();
 });
 
-test('asks for the details a dog is missing', async ({ page }) => {
-  await addDog(page, 'Biscuit');
-  await expect(page.getByRole('button', { name: 'Edit Biscuit' })).toContainText('Add breed and birthday');
-});

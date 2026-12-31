@@ -6,6 +6,7 @@ import { startLogScreen } from './log-screen';
 import { askAbout, renderPlace, startPlaceScreens } from './place-screens';
 import { currentScreen } from './screens';
 import { renderPlaces, resetPlaces } from './places-tab';
+import { startReminder } from './reminder';
 import { onFirstSync, onSync, sync } from './sync';
 import { hideToast } from './toast';
 import { loadWalks } from './walks';
@@ -24,6 +25,7 @@ function save(): void {
   void sync();
 }
 
+startReminder(render);
 startLogScreen(save, askAbout);
 startPlaceScreens(save);
 startDogScreens(save);
@@ -39,6 +41,15 @@ startAccount(() => {
 });
 render();
 void sync();
+
+// The reminder starts on the hour, and a new day starts at midnight.
+let hour = new Date().getHours();
+setInterval(() => {
+  const now = new Date().getHours();
+  if (now === hour) return;
+  hour = now;
+  render();
+}, 30_000);
 
 // Keep the lists current when another tab changes them or the day rolls over.
 window.addEventListener('storage', render);

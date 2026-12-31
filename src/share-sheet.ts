@@ -4,7 +4,7 @@ import { showPhoto } from './photos';
 import { detailsOf, hasDetails, markAsked, placeKey } from './place-details';
 import { knownFacts, inOneLine } from './place-words';
 import type { Place } from './places';
-import { readShares, shareOf, writeShares, type Share } from './shares';
+import { readShares, sharedAs, shareOf, writeShares } from './shares';
 import { supabase } from './supabase';
 import { sync } from './sync';
 import { showToast } from './toast';
@@ -26,8 +26,6 @@ let onChange: () => void = () => {};
 /** Only places from the search: a typed-in one could be anything, such as "Home". */
 const isReal = ({ id, lat, lng }: Place) => id !== undefined && lat !== undefined && lng !== undefined;
 
-const sharedAs = ({ withName }: Share) => (withName ? `Shared as ${firstName() || 'you'}` : 'Shared anonymously');
-
 function showError(message: string): void {
   errorText.textContent = message;
   errorText.hidden = message === '';
@@ -37,7 +35,7 @@ function showError(message: string): void {
 export function renderShareRow(shown: Place): void {
   const share = shareOf(shown);
   byId('share-row').hidden = !supabase || !hasDetails(detailsOf(shown));
-  byId('share-text').textContent = share ? sharedAs(share) : 'Only you can see these details';
+  byId('share-text').textContent = share ? sharedAs(share, firstName()) : 'Only you can see these details';
   const button = byId('open-share');
   button.hidden = !isReal(shown);
   button.textContent = share ? 'Change' : 'Share';
@@ -140,7 +138,7 @@ async function change(withName: boolean | null): Promise<void> {
   const others = readShares(account).filter((share) => share.key !== key);
   writeShares(account, withName === null ? others : [...others, { key, withName }]);
   sheet.close();
-  showToast(withName === null ? 'No longer shared' : sharedAs({ key, withName }), null, 'place-status');
+  showToast(withName === null ? 'No longer shared' : sharedAs({ key, withName }, firstName()), null, 'place-status');
 }
 
 anonymousButton.addEventListener('click', () => void change(false));
