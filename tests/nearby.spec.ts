@@ -1,5 +1,6 @@
 import { test, expect, type BrowserContext, type Page } from '@playwright/test';
 import { continueAsGuest, fakeSupabase } from './fake-supabase';
+import { answer } from './helpers';
 
 const button = (page: Page, name: string) => page.getByRole('button', { name, exact: true });
 const names = (page: Page) => page.locator('#places .place-title');
@@ -21,7 +22,6 @@ async function openNearby(page: Page, context: BrowserContext) {
   );
   const server = await fakeSupabase(context);
   server.councilPlaces = PARKS;
-  server.sharedPlaces = 12;
   await continueAsGuest(page);
   await button(page, 'Places').click();
   await button(page, 'Nearby').click();
@@ -37,11 +37,9 @@ test('shows places from councils, even to a guest', async ({ page, context }) =>
   await expect(page.locator('#places li').nth(1)).toContainText('Not been yet');
   await expect(page.getByRole('group', { name: 'Map of places' })).toBeVisible();
   await expect(page.getByText('coming soon')).toHaveCount(0);
-  await expect(page.locator('#nearby-shared')).toHaveText('Places shared by dog owners will show up here once there are 50. So far there are 12.');
 
   await button(page, 'My places').click();
   await expect(page.getByRole('heading', { name: 'No places yet' })).toBeVisible();
-  await expect(page.locator('#nearby-shared')).toBeHidden();
 });
 
 test('starts with the nearest place, and can be filtered', async ({ page, context }) => {
@@ -81,6 +79,42 @@ test("a council's place says where its details are from, until I add my own", as
   await button(page, 'Log a walk here').click();
   await button(page, 'Save').click();
   await expect(page.locator('#visit-count')).toHaveText('1 walk, today');
+});
+
+test('keeps the council’s off-leash rule in sight when I answer differently', async ({ page, context }) => {
+  await openNearby(page, context);
+  const place = page.locator('#places').getByRole('button', { name: /Booran Reserve/ }); // on leash only
+  const facts = page.locator('#facts li');
+  await place.click();
+  await button(page, 'Add details').click();
+  await page.getByRole('button', { name: /^Outdoors/ }).click();
+  await answer(page, 'Off-leash', 'Yes');
+  await button(page, 'Save').click();
+  await expect(facts).toHaveText([/^Off-leash\s*Glen Eira City Council says on leash only$/]);
+  await button(page, 'Log a walk here').click();
+  await button(page, 'Save').click();
+  await button(page, 'Back').click();
+
+  // In both lists, and for the filter, the council's rule counts.
+  for (const tab of ['Nearby', 'My places']) {
+    await button(page, tab).click();
+    await expect(place).toContainText('On leash only');
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Off-leash', exact: true }).click();
+    await page.getByRole('dialog').getByRole('button', { name: /^(Show \d+ places?|No places match)$/ }).click();
+    await expect(names(page)).toHaveText(tab === 'Nearby' ? ['Lord Reserve', 'Pawfield Park'] : []);
+    await button(page, 'My places').click();
+    await page.getByRole('button', { name: /^Filters/ }).click();
+    await page.getByRole('dialog').getByRole('button', { name: 'Clear filters' }).click();
+    await page.keyboard.press('Escape');
+  }
+
+  // Nothing extra once we agree.
+  await place.click();
+  await button(page, 'Edit details').click();
+  await answer(page, 'Off-leash', 'No');
+  await button(page, 'Save').click();
+  await expect(facts).toHaveText([/^On leash only$/]);
 });
 
 test('says nothing about a check that nobody made', async ({ page, context }) => {

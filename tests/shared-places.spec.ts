@@ -20,14 +20,12 @@ const COUNCIL = {
   swimming: null, water: null, shade: null, lights: null, note: '', source_name: 'Glen Eira City Council', source_url: 'https://www.gleneira.vic.gov.au/park', checked_on: null,
 };
 
-async function open(page: Page, context: BrowserContext, { asGuest = false, count = 50 } = {}) {
+async function open(page: Page, context: BrowserContext, { asGuest = false } = {}) {
   await page.clock.setFixedTime(new Date(2026, 5, 17, 12));
   await context.route('https://tiles.openfreemap.org/**', (route) =>
     route.fulfill({ headers: { 'access-control-allow-origin': '*' }, json: { version: 8, sources: {}, layers: [] } }),
   );
   const server = await fakeSupabase(context);
-  server.sharedPlaces = count;
-  if (count < 50) server.councilPlaces = [COUNCIL];
   server.othersPlaces = [CREEK, shared('Hill Park', -37.9, { offLeash: { no: 1 } })];
   server.notes = [
     note('n1', 'The gate doesn’t close', { name: 'Priya' }),
@@ -42,16 +40,18 @@ async function open(page: Page, context: BrowserContext, { asGuest = false, coun
 }
 const openCreek = (page: Page) => page.locator('#places').getByRole('button', { name: /Creek Park/ }).click();
 
-test('waits for 50 shared places, then opens for everyone', async ({ page, context }) => {
-  const server = await open(page, context, { asGuest: true, count: 49 });
-  await expect(page.getByText('So far there are 49.')).toBeVisible();
-  await expect(names(page)).toHaveText(['Lord Reserve']);
-  server.sharedPlaces = 50;
-  await button(page, 'My places').click();
+test('shows what others share next to council places, to guests too', async ({ page, context }) => {
+  const server = await open(page, context, { asGuest: true });
+  server.councilPlaces = [COUNCIL];
+  server.othersPlaces = [shared('Lord Reserve', -37.88, { offLeash: { no: 2 }, shade: { lots: 1 } }, { lng: 145.05 })];
+  await page.reload();
+  await button(page, 'Places').click();
   await button(page, 'Nearby').click();
-  await expect(names(page)).toHaveText(['Creek Park', 'Hill Park', 'Lord Reserve']);
-  await expect(page.locator('#nearby-shared')).toBeHidden();
-  await openCreek(page);
+  await expect(names(page)).toHaveText(['Lord Reserve']); // one place, not two
+  await page.locator('#places').getByRole('button', { name: /Lord Reserve/ }).click();
+  // The council sets the rules, and people fill in the rest.
+  await expect(facts(page)).toHaveText([/^Off-leash\s*2 people say no$/, /^Lots of shade$/]);
+  await expect(page.locator('#source-text')).toContainText('Some of this is from Glen Eira City Council');
   await expect(page.getByText('Priya, 2 weeks ago')).toBeVisible();
 });
 

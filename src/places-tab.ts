@@ -1,13 +1,13 @@
 import { loadCouncilPlaces } from './council-places';
 import { byId, closeOnBackdrop, line } from './dom';
-import { nearbyPlaces } from './known';
+import { nearbyPlaces, visitedPlaces } from './known';
 import { openNewWalk } from './log-screen';
-import { myPlaces, type Details, type MyPlace } from './place-details';
+import { type Details, type MyPlace } from './place-details';
 import { beenLabel, FILTERS, summary, visitsLabel, type Filter } from './place-words';
 import { canSearchPlaces, findArea } from './places';
 import type { PlacesMap } from './places-map';
 import { currentScreen, goTo, onScreen } from './screens';
-import { isNearbyOpen, loadSharedPlaces, sharedCount } from './shared-places';
+import { loadSharedPlaces } from './shared-places';
 import { supabase } from './supabase';
 import { findMe, kmBetween, type Position } from './whereabouts';
 
@@ -36,10 +36,9 @@ let around: (Position & { name: string }) | null = null; // the suburb they sear
 let searching = false; // for a suburb
 let areaProblem = '';
 
-const GOAL = 50; // how many shared places it takes to show them here
 
 /** The places in this list: only my own, or everyone's. */
-const everyPlace = (): MyPlace[] => (nearby ? nearbyPlaces() : myPlaces());
+const everyPlace = (): MyPlace[] => (nearby ? nearbyPlaces() : visitedPlaces());
 
 /** Where distances are measured from. */
 const middle = (): Position | null => (nearby && around) || me;
@@ -125,11 +124,6 @@ export function renderPlaces(): void {
     ? 'Finding places…'
     : "Places couldn't load. Check your signal and try again.";
   byId('try-again').hidden = loading;
-  byId('nearby-shared').hidden = !nearby || total === 0 || isNearbyOpen();
-  const count50 = sharedCount();
-  byId('nearby-shared').textContent =
-    `Places shared by dog owners will show up here once there are ${GOAL}.` +
-    (count50 === null ? '' : ` So far there ${count50 === 1 ? 'is' : 'are'} ${count50}.`);
   const found = matches(every);
   const inList = group ? found.filter(({ key }) => group!.includes(key)) : found;
   const count = filterCount();

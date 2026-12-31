@@ -40,15 +40,13 @@ interface Row {
 }
 
 interface Answer {
-  count: number;
-  open: boolean;
   places: Row[];
 }
 
 const LOCAL_KEY = 'pawprint.shared-places';
 const keyFor = (account: string | null) => (account ? `${LOCAL_KEY}.${account}` : LOCAL_KEY);
 
-let list: { account: string | null; open: boolean; count: number | null; places: SharedPlace[] } | null = null;
+let list: { account: string | null; places: SharedPlace[] } | null = null;
 
 const toPlace = ({ geo_id: id, name, address, lat, lng, kind, answers, except }: Row): SharedPlace => ({
   place: { id, name, address: address || undefined, lat, lng },
@@ -60,11 +58,11 @@ const toPlace = ({ geo_id: id, name, address, lat, lng, kind, answers, except }:
 function current(): NonNullable<typeof list> {
   const account = currentAccount(); // the list leaves out what this account shared itself
   if (list?.account === account) return list;
-  list = { account, open: false, count: null, places: [] };
+  list = { account, places: [] };
   try {
     const saved = JSON.parse(localStorage.getItem(keyFor(account)) ?? 'null') as Answer | null;
     if (Array.isArray(saved?.places)) {
-      list = { account, open: saved.open, count: saved.count, places: saved.places.map(toPlace) };
+      list = { account, places: saved.places.map(toPlace) };
     }
   } catch {
     // It will be fetched again.
@@ -73,8 +71,6 @@ function current(): NonNullable<typeof list> {
 }
 
 export const sharedPlaces = (): SharedPlace[] => current().places;
-export const sharedCount = (): number | null => current().count;
-export const isNearbyOpen = (): boolean => current().open;
 
 export function sharedPlaceFor(place: Place): SharedPlace | null {
   return sharedPlaces().find((other) => isSamePlace(place, other.place)) ?? null;
@@ -90,7 +86,7 @@ export async function loadSharedPlaces(): Promise<void> {
   }
   if (currentAccount() !== account) return;
   const answer = data as Answer;
-  list = { account, open: answer.open, count: answer.count, places: answer.places.map(toPlace) };
+  list = { account, places: answer.places.map(toPlace) };
   try {
     localStorage.setItem(keyFor(account), JSON.stringify(answer));
   } catch {
