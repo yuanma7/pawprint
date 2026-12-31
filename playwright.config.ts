@@ -24,9 +24,11 @@ export default defineConfig({
     },
     {
       name: 'with-account',
-      testMatch: ['account.spec.ts', 'photos.spec.ts', 'place-sync.spec.ts'],
+      testMatch: ['account.spec.ts', 'photos.spec.ts', 'place-sync.spec.ts', 'sharing.spec.ts'],
       use: { ...phone, baseURL: 'http://localhost:4174' },
     },
+    // Checks the files in supabase/migrations on a throwaway database. No browser needed.
+    { name: 'database', testMatch: 'database.spec.ts' },
   ],
   // Playwright builds and starts the app twice, without and with accounts, then stops both.
   // Vite allows one preview per project unless told otherwise, hence --bypass-lock.

@@ -11,6 +11,7 @@
     "test": "playwright test"
   },
   "devDependencies": {
+    "@electric-sql/pglite": "^0.6.4",
     "@playwright/test": "^1.66.1",
     "@types/node": "^22.0.0",
     "typescript": "^7.1.2",

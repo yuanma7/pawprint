@@ -32,6 +32,8 @@ export async function fakeSupabase(context: BrowserContext) {
     photos: new Map<string, Buffer>(), // by path
     places: new Map<string, PlaceRow>(), // by key
     placePhotos: new Map<string, Buffer>(), // by path
+    shares: new Map<string, { place_key: string; with_name: boolean }>(), // by place key
+    sharedPlaces: 0, // by everyone
     photosDown: false,
     loseNextPhotoAnswer: false, // the photo arrives, but the app doesn't hear about it
     password: 'walk-the-dog', // for USER's account
@@ -115,6 +117,21 @@ export async function fakeSupabase(context: BrowserContext) {
       }
       return reply([...server.places.values()]);
     }
+    if (url.pathname === '/rest/v1/shares') {
+      if (request.method() === 'POST') {
+        for (const row of [request.postDataJSON()].flat()) {
+          if (!server.places.get(row.place_key)?.geo_id) return fail(403, '42501');
+          server.shares.set(row.place_key, row);
+        }
+        return reply([], 201);
+      }
+      if (request.method() === 'DELETE') {
+        server.shares.delete((url.searchParams.get('place_key') ?? '').replace(/^eq\./, ''));
+        return route.fulfill({ status: 204, headers: HEADERS });
+      }
+      return reply([...server.shares.values()]);
+    }
+    if (url.pathname === '/rest/v1/rpc/shared_place_count') return reply(server.sharedPlaces);
     if (url.pathname === '/rest/v1/walks') {
       if (request.method() === 'POST') {
         for (const row of request.postDataJSON() as Row[]) server.rows.set(row.id, row);

@@ -29,6 +29,7 @@ export interface Details {
   photos: string[]; // ids, at most 4
   updatedAt: number;
   synced?: boolean; // the database has it
+  shareAsked?: boolean; // whether to share it, which is only asked once
   adopted?: boolean; // from before signing in, so the account may already know this place
 }
 
@@ -77,8 +78,19 @@ export function hasDetails(details: Details | null): details is Details {
 export function saveDetails(place: Place, details: Pick<Details, 'kind' | 'answers' | 'except' | 'times' | 'note' | 'photos'>): void {
   const account = currentAccount();
   const key = placeKey(place);
-  const others = readPlaces(account).filter((other) => other.key !== key);
-  writePlaces(account, [...others, { ...details, key, place, updatedAt: Date.now(), synced: false }]);
+  const places = readPlaces(account);
+  const shareAsked = places.find((other) => other.key === key)?.shareAsked;
+  const others = places.filter((other) => other.key !== key);
+  writePlaces(account, [...others, { ...details, key, place, shareAsked, updatedAt: Date.now(), synced: false }]);
+}
+
+/** Remembers, on every device, not to ask again about sharing this place. */
+export function markAsked(place: Place): void {
+  const account = currentAccount();
+  const key = placeKey(place);
+  const places = readPlaces(account);
+  if (!places.some((details) => details.key === key && !details.shareAsked)) return;
+  writePlaces(account, places.map((details) => (details.key === key ? { ...details, shareAsked: true, synced: false } : details)));
 }
 
 /** Every place with a walk, starting with the one visited last. */

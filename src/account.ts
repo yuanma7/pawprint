@@ -4,6 +4,7 @@ import { adoptLocalDogs, forgetDogs, readDogs, waitingDogs } from './dogs';
 import { adoptLocalPhotos, forgetPhotos, waitingPhotos } from './photos';
 import { adoptLocalPlaces, forgetPlaces, waitingPlaces } from './place-details';
 import { goTo } from './screens';
+import { forgetShares } from './shares';
 import { linkFailed, openedFromLink, resettingPassword, supabase } from './supabase';
 import { forgetSync, sync } from './sync';
 import { showToast } from './toast';
@@ -124,7 +125,8 @@ function setMode(next: Mode): void {
   byId('auth-title').focus();
 }
 
-function openSignIn(next: Mode): void {
+/** Takes a guest to the sign-in screen. */
+export function openSignIn(next: Mode): void {
   signInOpen = true;
   setMode(next);
 }
@@ -313,12 +315,16 @@ function showNameError(message: string): void {
   nameError.hidden = message === '';
 }
 
-byId('change-name').addEventListener('click', () => {
+/** Empty for a guest, and for accounts from before names were added. */
+export const firstName = (): string => account?.name ?? '';
+
+export function askFirstName(): void {
   newNameInput.value = account?.name ?? '';
   showNameError('');
   nameSheet.showModal();
   newNameInput.focus();
-});
+}
+byId('change-name').addEventListener('click', askFirstName);
 byId('cancel-name').addEventListener('click', () => nameSheet.close());
 closeOnBackdrop(nameSheet);
 byId('name-form').addEventListener('submit', async (event) => {
@@ -379,6 +385,7 @@ async function signOut(): Promise<void> {
   forgetAccount(id);
   forgetDogs(id);
   forgetPlaces(id);
+  forgetShares(id);
   await forgetPhotos();
   if (account) setAccount(null); // unless Supabase's own sign-out message came first
   signOutButton.disabled = false;

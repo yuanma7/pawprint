@@ -87,6 +87,11 @@ export function reads(details: Details, { topic, choices }: Question): string {
   return choices.find(({ value }) => value === answer)?.reads ?? '';
 }
 
+/** Everything that was answered about a place. */
+export function knownFacts(details: Details): string[] {
+  return details.kind ? QUESTIONS[details.kind].map((asked) => reads(details, asked)).filter(Boolean) : [];
+}
+
 /** "today", "on Sunday" or "on Dec 14" */
 function lastOn(date: string): string {
   if (date === daysAgo(0)) return 'today';

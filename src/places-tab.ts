@@ -1,9 +1,11 @@
 import { byId, closeOnBackdrop, line } from './dom';
 import { openNewWalk } from './log-screen';
+import { showNearbyCount } from './nearby';
 import { myPlaces, type Details, type MyPlace } from './place-details';
 import { FILTERS, summary, visitsLabel, type Filter } from './place-words';
 import type { PlacesMap } from './places-map';
 import { currentScreen, goTo, onScreen } from './screens';
+import { supabase } from './supabase';
 import { findMe, kmBetween, type Position } from './whereabouts';
 
 const PER_PAGE = 10;
@@ -23,6 +25,7 @@ let sort: Sort = 'last';
 let group: string[] | null = null; // keys of the places close together that were tapped on the map
 let shown = PER_PAGE;
 let me: Position | null = null;
+let nearby = false; // looking at Nearby, not My places
 
 // ---------- Which places ----------
 
@@ -82,15 +85,20 @@ function item({ place, visits, details }: MyPlace): HTMLLIElement {
 
 export function renderPlaces(): void {
   if (currentScreen() !== 'places') return;
-  const total = myPlaces().length;
+  byId('places-switch').hidden = supabase === null;
+  byId('show-nearby').setAttribute('aria-pressed', String(nearby));
+  byId('show-mine').setAttribute('aria-pressed', String(!nearby));
+  byId('nearby').hidden = !nearby;
+  const total = nearby ? 0 : myPlaces().length;
   const found = matches();
   const inList = group ? found.filter(({ key }) => group!.includes(key)) : found;
   const count = filterCount();
 
-  byId('no-places').hidden = total > 0;
-  byId('first-walk').hidden = total > 0;
+  byId('no-places').hidden = nearby || total > 0;
+  byId('first-walk').hidden = nearby || total > 0;
   byId('place-tools').hidden = total === 0;
   byId('places-found').hidden = total === 0;
+  if (total === 0) return;
   const isNarrowed = count > 0 || group !== null || search.value.trim() !== '';
   byId('places-count').textContent = isNarrowed
     ? `${inList.length} of ${total} places`
@@ -291,6 +299,16 @@ byId('more-places').addEventListener('click', () => {
 });
 byId('first-walk').addEventListener('click', () => openNewWalk());
 
+function switchTo(isNearby: boolean): void {
+  nearby = isNearby;
+  byId('places-panel').scrollTop = 0;
+  renderPlaces();
+  if (nearby) void showNearbyCount();
+}
+byId('show-nearby').addEventListener('click', () => switchTo(true));
+byId('show-mine').addEventListener('click', () => switchTo(false));
+byId('go-to-mine').addEventListener('click', () => switchTo(false));
+
 /** Forgets the search and filters, for the next person to sign in. */
 export function resetPlaces(): void {
   search.value = '';
@@ -298,8 +316,11 @@ export function resetPlaces(): void {
   group = null;
   sort = 'last';
   me = null;
+  nearby = false;
 }
 
 onScreen((screen) => {
-  if (screen === 'places') renderPlaces();
+  if (screen !== 'places') return;
+  renderPlaces();
+  if (nearby) void showNearbyCount(); // it may have gone up
 });
