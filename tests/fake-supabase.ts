@@ -42,6 +42,8 @@ export async function fakeSupabase(context: BrowserContext) {
     settings: {} as Record<string, unknown>, // of USER, such as when to be reminded
     emails: [] as string[], // what kind was sent, and to whom
     emailStatus: 200,
+    deleted: false, // USER's account
+    stuckFiles: false, // photos can't be removed
     down: false,
     reading: Promise.resolve(),
   };
@@ -57,11 +59,13 @@ export async function fakeSupabase(context: BrowserContext) {
     const fail = (status: number, code: string) => reply({ code, error_code: code, message: code }, status);
     if (url.pathname === '/auth/v1/token') {
       const { email, password } = request.postDataJSON();
-      const matches = email === USER.email && password === server.password;
+      const matches = email === USER.email && password === server.password && !server.deleted;
       return matches ? reply({ ...newSession(), user: user() }) : fail(400, 'invalid_credentials');
     }
     if (['/auth/v1/signup', '/auth/v1/recover', '/auth/v1/resend'].includes(url.pathname)) {
-      if (server.emailStatus !== 200) return fail(server.emailStatus, 'over_email_send_rate_limit');
+      // Only for an account that exists, as Supabase does.
+      const isKnown = !url.pathname.endsWith('recover') || request.postDataJSON().email === USER.email;
+      if (server.emailStatus !== 200 && isKnown) return fail(server.emailStatus, 'over_email_send_rate_limit');
       const { email, data } = request.postDataJSON();
       if (data) server.firstName = data.first_name;
       // Supabase answers like this when the email already has an account.
@@ -85,6 +89,7 @@ export async function fakeSupabase(context: BrowserContext) {
       const photos = bucket === 'photos' ? server.photos : server.placePhotos;
       if (server.photosDown) return route.abort('internetdisconnected');
       if (request.method() === 'DELETE') {
+        if (server.stuckFiles) return reply([]);
         for (const path of request.postDataJSON().prefixes as string[]) photos.delete(path);
         return reply([]);
       }
@@ -134,6 +139,17 @@ export async function fakeSupabase(context: BrowserContext) {
         return route.fulfill({ status: 204, headers: HEADERS });
       }
       return reply([...server.shares.values()]);
+    }
+    if (url.pathname === '/rest/v1/rpc/delete_my_account') {
+      if (request.postDataJSON().password !== server.password) return reply({ status: 'wrong_password' });
+      const files = [
+        ...[...server.photos.keys()].map((path) => ({ bucket: 'photos', path })),
+        ...[...server.placePhotos.keys()].map((path) => ({ bucket: 'place-photos', path })),
+      ];
+      if (files.length > 0) return reply({ status: 'files', files });
+      server.deleted = true;
+      for (const kept of [server.rows, server.dogs, server.places, server.shares]) kept.clear();
+      return reply({ status: 'deleted' });
     }
     if (url.pathname === '/rest/v1/council_places') return reply(server.councilPlaces);
     if (url.pathname === '/rest/v1/rpc/shared_place_count') return reply(server.sharedPlaces);
@@ -190,7 +206,7 @@ export const dogsIn = (server: { dogs: Map<string, DogRow> }) =>
 
 export async function signIn(page: Page, password: string) {
   await page.getByLabel('Email').fill(USER.email);
-  await page.getByLabel('Password').fill(password);
+  await page.getByLabel('Password', { exact: true }).fill(password);
   await page.getByRole('button', { name: 'Sign in', exact: true }).click();
 }
 

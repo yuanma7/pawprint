@@ -1888,6 +1888,14 @@ h2 + .card {
   background: var(--marigold);
 }
 
+#delete-account {
+  align-self: center;
+  flex: none;
+  margin-top: -16px;
+  padding: 0 16px;
+  color: var(--saddle);
+}
+
 /* Bottom bar */
 #sign-out {
   flex: none;

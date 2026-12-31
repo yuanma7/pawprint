@@ -109,6 +109,7 @@
       </div>
 
       <div class="actions">
+        <div id="auth-status" role="status"></div>
         <p id="sign-in-error" class="error" role="alert" hidden></p>
         <button type="submit" id="auth-submit" form="sign-in-form" class="submit"></button>
         <button type="button" id="auth-other" class="secondary"></button>
@@ -303,6 +304,7 @@
             <p id="none-shared" class="none-shared">Nothing shared yet. Your places are private until you share them.</p>
           </section>
           <button type="button" id="sign-out" class="secondary">Sign out</button>
+          <button type="button" id="delete-account" class="text-button" aria-haspopup="dialog">Delete my account</button>
         </main>
         <div class="actions">
           <div id="guest-actions">
@@ -772,6 +774,23 @@
         <button type="button" id="confirm-delete" class="submit">Delete walk</button>
         <button type="button" id="cancel-delete" class="secondary">Cancel</button>
       </div>
+    </dialog>
+
+    <dialog id="delete-account-sheet" class="sheet" aria-labelledby="delete-account-title">
+      <form id="delete-account-form" class="sheet-body" novalidate>
+        <h2 id="delete-account-title">Delete your account?</h2>
+        <p class="sheet-text is-quiet">
+          This deletes your dogs, walks and photos. Everything you’ve shared is removed too, even if you shared it
+          anonymously. You can’t undo this.
+        </p>
+        <div class="field sheet-field">
+          <label class="label" for="delete-password">Your password</label>
+          <input id="delete-password" class="text-input" type="password" autocomplete="current-password" />
+        </div>
+        <p id="delete-account-error" class="error sheet-error" role="alert" hidden></p>
+        <button type="submit" id="confirm-delete-account" class="submit">Delete my account</button>
+        <button type="button" id="cancel-delete-account" class="secondary">Cancel</button>
+      </form>
     </dialog>
     <script type="module" src="/src/main.ts"></script>
   </body>

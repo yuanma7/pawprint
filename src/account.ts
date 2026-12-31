@@ -1,4 +1,5 @@
 import { isAuthError, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
+import { startDeleteAccount } from './delete-account';
 import { byId, closeOnBackdrop, line } from './dom';
 import { adoptLocalDogs, forgetDogs, readDogs, waitingDogs } from './dogs';
 import { adoptLocalPhotos, forgetPhotos, waitingPhotos } from './photos';
@@ -8,7 +9,7 @@ import { goTo } from './screens';
 import { forgetShares, readShares, sharedAs } from './shares';
 import { linkFailed, openedFromLink, resettingPassword, supabase } from './supabase';
 import { forgetSync, sync } from './sync';
-import { showToast } from './toast';
+import { hideToast, showToast } from './toast';
 import { adoptLocalWalks, forgetAccount, hasLocalWalks, useAccount, waitingCount } from './walks';
 
 interface Account {
@@ -42,16 +43,16 @@ const SCREENS: Record<Mode, { title: string; text: string; submit: string; other
   },
   forgot: {
     title: 'Reset your password',
-    text: "We'll email you a link to choose a new one.",
+    text: 'Enter your email and we’ll send you a link to choose a new one.',
     submit: 'Send link',
     other: 'Back to sign in',
   },
-  sent: { title: 'Check your email', text: '', submit: 'Send again', other: 'Back to sign in' },
+  sent: { title: 'Check your email', text: '', submit: 'Back to sign in', other: 'Send it again' },
   'new-password': {
     title: 'Choose a new password',
-    text: "You'll use it the next time you sign in.",
+    text: '',
     submit: 'Save password',
-    other: 'Not now',
+    other: 'Back to sign in',
   },
 };
 
@@ -99,10 +100,14 @@ function render(): void {
   const { title, text, submit, other } = SCREENS[mode];
   const hasPassword = mode === 'sign-in' || mode === 'create' || mode === 'new-password';
   byId('auth-title').textContent = title;
-  byId('auth-text').textContent =
-    mode === 'sent' && sent
-      ? `We sent a link to ${sent.to}. Open it ${sent.kind === 'signup' ? 'to finish creating your account' : 'to choose a new password'}. If it doesn't arrive in a few minutes, look in your spam folder.`
-      : text;
+  let message = text;
+  if (mode === 'sent' && sent?.kind === 'signup') {
+    message = `We sent a link to ${sent.to}. Open it to finish creating your account. If it doesn't arrive in a few minutes, look in your spam folder.`;
+  } else if (mode === 'sent' && sent) {
+    // The same for everyone, so that nobody can find out here who has an account.
+    message = `If ${sent.to} has a Pawprint account, we’ve sent a link to choose a new password. It can take a few minutes.`;
+  }
+  byId('auth-text').textContent = message;
   byId('auth-text').hidden = byId('auth-text').textContent === '';
   byId('first-name-field').hidden = mode !== 'create';
   byId('adopt-note').hidden = !(mode === 'sign-in' || mode === 'create') || !(hasLocalWalks() || readDogs(null).length > 0);
@@ -189,7 +194,9 @@ async function sendEmail(client: SupabaseClient, to: string, kind: 'signup' | 'r
     kind === 'signup'
       ? await client.auth.resend({ type: 'signup', email: to, options: { emailRedirectTo: redirect } })
       : await client.auth.resetPasswordForEmail(to, { redirectTo: redirect });
-  if (error) throw error;
+  // Supabase only says "too many" about an email that has an account, so that isn't passed on.
+  const tellsWhoHasAnAccount = kind === 'recovery' && error?.status === 429;
+  if (error && !tellsWhoHasAnAccount) throw error;
   sent = { to, kind };
   setMode('sent');
 }
@@ -225,13 +232,13 @@ async function signIn(client: SupabaseClient, email: string, password: string): 
 async function savePassword(client: SupabaseClient, password: string): Promise<void> {
   const { error } = await client.auth.updateUser({ password });
   if (error) throw error;
-  setMode('sign-in'); // for the next time they sign out
-  showToast('Password saved');
+  await signOut(); // the link signed them in
+  setMode('sign-in');
+  showToast('Password saved. Sign in with it now.', null, 'auth-status');
 }
 
 /** Checks the form, and says what is wrong if it can't be sent. */
 function isReady(email: string, password: string): boolean {
-  if (mode === 'sent') return true;
   if (mode === 'create' && !nameInput.value.trim()) {
     showSignInError('Enter your first name.');
     nameInput.focus();
@@ -254,21 +261,13 @@ function isReady(email: string, password: string): boolean {
   return false;
 }
 
-signInForm.addEventListener('submit', async (event) => {
-  event.preventDefault();
-  const email = emailInput.value.trim();
-  const password = passwordInput.value;
-  if (!supabase || busy || !isReady(email, password)) return;
-
+async function whileBusy(work: () => Promise<void>): Promise<void> {
+  hideToast();
   showSignInError('');
   busy = 'One moment…';
   render();
   try {
-    if (mode === 'sign-in') await signIn(supabase, email, password);
-    else if (mode === 'create') await createAccount(supabase, nameInput.value.trim(), email, password);
-    else if (mode === 'forgot') await sendEmail(supabase, email, 'recovery');
-    else if (mode === 'new-password') await savePassword(supabase, password);
-    else if (sent) await sendEmail(supabase, sent.to, sent.kind);
+    await work();
   } catch (error) {
     if (!isAuthError(error)) throw error;
     showSignInError(explain(error));
@@ -276,13 +275,41 @@ signInForm.addEventListener('submit', async (event) => {
     busy = '';
     render();
   }
+}
+
+signInForm.addEventListener('submit', async (event) => {
+  event.preventDefault();
+  const email = emailInput.value.trim();
+  const password = passwordInput.value;
+  if (!supabase || busy) return;
+  if (mode === 'sent') return setMode('sign-in');
+  if (!isReady(email, password)) return;
+  const client = supabase;
+
+  await whileBusy(async () => {
+    if (mode === 'sign-in') await signIn(client, email, password);
+    else if (mode === 'create') await createAccount(client, nameInput.value.trim(), email, password);
+    else if (mode === 'forgot') await sendEmail(client, email, 'recovery');
+    else if (mode === 'new-password') await savePassword(client, password);
+  });
 });
 
 byId('forgot-password').addEventListener('click', () => {
   if (!busy) setMode('forgot');
 });
-byId('auth-other').addEventListener('click', () => {
-  if (!busy) setMode(mode === 'sign-in' ? 'create' : 'sign-in');
+byId('auth-other').addEventListener('click', async () => {
+  if (!supabase || busy) return;
+  const client = supabase;
+  if (mode === 'sent' && sent) {
+    const { to, kind } = sent;
+    await whileBusy(async () => {
+      await sendEmail(client, to, kind);
+      showToast('Link sent again', null, 'auth-status');
+    });
+    return;
+  }
+  if (mode === 'new-password') await signOut(); // the link signed them in
+  setMode(mode === 'sign-in' ? 'create' : 'sign-in');
 });
 
 byId('continue-as-guest').addEventListener('click', () => {
@@ -377,6 +404,7 @@ export function renderAccount(): void {
   renderReminderSetting();
   renderShared();
   byId('guest-actions').hidden = account !== null;
+  byId('delete-account').hidden = account === null;
   signOutButton.hidden = account === null;
   if (!account) {
     byId('account-email').textContent = 'No account yet';
@@ -422,6 +450,19 @@ async function signOut(): Promise<void> {
   signOutButton.disabled = false;
 }
 signOutButton.addEventListener('click', () => void signOut());
+
+/** Clears everything about a deleted account, even what hasn't been uploaded. */
+async function forgetDeleted(): Promise<void> {
+  if (!supabase || !account) return;
+  const { id } = account;
+  await supabase.auth.signOut({ scope: 'local' });
+  if (account) setAccount(null); // first, as this also stops a sync from putting anything back
+  for (const key of Object.keys(localStorage)) if (key.endsWith(`.${id}`)) localStorage.removeItem(key);
+  await forgetPhotos();
+  setMode('sign-in');
+  showToast('Account deleted', null, 'auth-status');
+}
+startDeleteAccount(forgetDeleted);
 byId('set-up-sign-out').addEventListener('click', () => void signOut());
 
 export function startAccount(listener: () => void): void {
