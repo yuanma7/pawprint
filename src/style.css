@@ -809,7 +809,8 @@ h2 + .card {
 
 .answers {
   display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
+  /* Never narrower than the longest word, as letters are wider on some phones. */
+  grid-template-columns: repeat(3, minmax(min-content, 1fr));
   gap: 8px;
 }
 

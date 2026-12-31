@@ -186,10 +186,13 @@ test('answers fit on the smallest phones', async ({ page }) => {
   await page.getByRole('button', { name: 'Add details' }).click();
   await answer(page, 'What kind of place is it?', 'Outdoors Park, beach, trail');
   await answer(page, 'Off-leash', 'Sometimes');
-  // Letters are wider on some devices, such as GitHub's computers.
-  await page.addStyleTag({ content: '#questions button { letter-spacing: 0.4px }' });
+  // Letters are wider on some devices, such as GitHub's computers. Windows has Verdana, and Linux has DejaVu.
+  await page.addStyleTag({ content: "#questions button { font-family: Verdana, 'DejaVu Sans', sans-serif }" });
   const spilling = await page
     .locator('#questions button')
     .evaluateAll((all) => all.filter((b) => b.scrollWidth > b.clientWidth + 1).map((b) => b.textContent));
   expect(spilling).toEqual([]);
+  // Nor may a wide button push the others off the screen.
+  const wide = await page.locator('#questions button').evaluateAll((all) => all.filter((b) => b.getBoundingClientRect().right > 297).map((b) => b.textContent));
+  expect(wide).toEqual([]);
 });
