@@ -18,6 +18,7 @@ type Row = {
   photo_ids: string[];
   created_at: string;
 };
+type PlaceRow = { place_key: string; name: string; kind: string | null; note: string; photo_ids: string[] } & Record<string, unknown>;
 type DogRow = { id: string; name: string; gone: boolean; photo_id: string | null };
 
 // Deleted long ago. An account that has had a dog isn't new, so the app doesn't ask to set one up.
@@ -29,6 +30,8 @@ export async function fakeSupabase(context: BrowserContext) {
     rows: new Map<string, Row>(),
     dogs: new Map<string, DogRow>([[OLD_DOG.id, OLD_DOG]]), // empty it to be a new account
     photos: new Map<string, Buffer>(), // by path
+    places: new Map<string, PlaceRow>(), // by key
+    placePhotos: new Map<string, Buffer>(), // by path
     photosDown: false,
     loseNextPhotoAnswer: false, // the photo arrives, but the app doesn't hear about it
     password: 'walk-the-dog', // for USER's account
@@ -71,28 +74,30 @@ export async function fakeSupabase(context: BrowserContext) {
       return reply(user());
     }
     if (url.pathname === '/auth/v1/logout') return route.fulfill({ status: 204, headers: HEADERS });
-    if (url.pathname.startsWith('/storage/v1/object/photos')) {
+    const [, bucket] = url.pathname.match(/^\/storage\/v1\/object\/(photos|place-photos)/) ?? [];
+    if (bucket) {
+      const photos = bucket === 'photos' ? server.photos : server.placePhotos;
       if (server.photosDown) return route.abort('internetdisconnected');
       if (request.method() === 'DELETE') {
-        for (const path of request.postDataJSON().prefixes as string[]) server.photos.delete(path);
+        for (const path of request.postDataJSON().prefixes as string[]) photos.delete(path);
         return reply([]);
       }
-      const path = url.pathname.replace('/storage/v1/object/photos/', '');
+      const path = url.pathname.replace(`/storage/v1/object/${bucket}/`, '');
       if (request.method() === 'POST') {
-        if (server.photos.has(path)) {
+        if (photos.has(path)) {
           return reply({ statusCode: '409', error: 'Duplicate', message: 'The resource already exists' }, 400);
         }
         // The photo is one part of a form, from the JPEG's first bytes to its last.
         const body = request.postDataBuffer()!;
         const start = body.indexOf(Buffer.from([0xff, 0xd8, 0xff]));
-        server.photos.set(path, body.subarray(start, body.lastIndexOf(Buffer.from([0xff, 0xd9])) + 2));
+        photos.set(path, body.subarray(start, body.lastIndexOf(Buffer.from([0xff, 0xd9])) + 2));
         if (server.loseNextPhotoAnswer) {
           server.loseNextPhotoAnswer = false;
           return route.abort('connectionreset');
         }
-        return reply({ Id: path, Key: `photos/${path}` });
+        return reply({ Id: path, Key: `${bucket}/${path}` });
       }
-      const photo = server.photos.get(path);
+      const photo = photos.get(path);
       if (!photo) return reply({ statusCode: '404', error: 'not_found', message: 'Object not found' }, 400);
       return route.fulfill({ body: photo, contentType: 'image/jpeg', headers: HEADERS });
     }
@@ -102,6 +107,13 @@ export async function fakeSupabase(context: BrowserContext) {
         return reply([], 201);
       }
       return reply([...server.dogs.values()]);
+    }
+    if (url.pathname === '/rest/v1/places') {
+      if (request.method() === 'POST') {
+        for (const row of request.postDataJSON() as PlaceRow[]) server.places.set(row.place_key, row);
+        return reply([], 201);
+      }
+      return reply([...server.places.values()]);
     }
     if (url.pathname === '/rest/v1/walks') {
       if (request.method() === 'POST') {

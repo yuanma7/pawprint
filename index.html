@@ -50,6 +50,10 @@
           d="M16 14.5c-4.6 0-9 5.2-9 9.6 0 3 2.2 4.4 4.6 4.4 1.8 0 2.8-.8 4.4-.8s2.6.8 4.4.8c2.4 0 4.6-1.4 4.6-4.4 0-4.4-4.4-9.6-9-9.6z"
         />
       </symbol>
+      <symbol id="pin" viewBox="0 0 32 38">
+        <path d="M16 37C25 27 30 21 30 15A14 14 0 1 0 2 15c0 6 5 12 14 22z" fill="#2B1B0E" stroke="#FFFFFF" stroke-width="2" />
+        <use href="#icon-paw" width="32" height="32" transform="translate(8.5 7.5) scale(.47)" fill="#FFC233" />
+      </symbol>
       <symbol id="icon-dog" viewBox="0 0 24 24">
         <path
           stroke-width="2.2"
@@ -270,7 +274,10 @@
             </div>
           </div>
           <div class="field">
-            <label class="label" for="place">Place (optional)</label>
+            <div class="label-row">
+              <label class="label" for="place">Place (optional)</label>
+              <button type="button" id="see-place" class="text-button" hidden>See place</button>
+            </div>
             <input
               id="place"
               class="text-input place-input"
@@ -307,12 +314,12 @@
           <div class="field">
             <span id="shots-label" class="label">Photos (optional)</span>
             <div id="shots" class="shots is-empty" role="group" aria-labelledby="shots-label">
-              <label id="add-shots" class="add-shots">
+              <label class="add-shots">
                 <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
                   <path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6z" />
                 </svg>
                 <span>Add up to 4 photos</span>
-                <input id="shots-input" type="file" accept="image/*" multiple aria-label="Add photos" />
+                <input type="file" accept="image/*" multiple aria-label="Add photos" />
               </label>
             </div>
           </div>
@@ -387,6 +394,110 @@
         </main>
         <div class="actions">
           <p id="dog-error" class="error" role="alert" hidden></p>
+          <button type="submit" class="submit">Save</button>
+        </div>
+      </form>
+
+      <div id="screen-place" class="screen" hidden>
+        <header class="header form-header">
+          <button type="button" id="place-back" class="back" aria-label="Back">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7l-7 7 7 7" /></svg>
+          </button>
+          <h1 id="spot-name" tabindex="-1"></h1>
+        </header>
+        <main id="place-panel" class="panel fields">
+          <section aria-label="Where it is">
+            <div id="spot-map" class="place-map spot-map" role="group" hidden></div>
+            <p id="spot-address" class="spot-address"></p>
+            <div class="spot-actions">
+              <a id="directions" class="secondary" target="_blank" rel="noopener">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M21 3L3 10.5l7.5 3L13.5 21z" /></svg>
+                Directions
+              </a>
+              <button type="button" id="edit-details" class="secondary">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M4 20l1-4.5L16 4.5l3.5 3.5L8.5 19z" /></svg>
+                Edit details
+              </button>
+            </div>
+          </section>
+          <section aria-labelledby="facts-title">
+            <h2 id="facts-title">What it’s like for dogs</h2>
+            <div class="card">
+              <ul id="facts" class="facts"></ul>
+              <p id="unsure" class="unsure"></p>
+            </div>
+          </section>
+          <section id="good-to-know" aria-labelledby="spot-note-title" hidden>
+            <h2 id="spot-note-title">Good to know</h2>
+            <div class="card">
+              <p id="spot-note" class="spot-note"></p>
+              <div id="spot-photos" class="spot-photos"></div>
+            </div>
+          </section>
+          <section aria-labelledby="visits-title">
+            <div class="label-row">
+              <h2 id="visits-title">My visits</h2>
+              <p id="visit-count" class="visit-count"></p>
+            </div>
+            <ul id="visits" class="walks"></ul>
+          </section>
+        </main>
+        <div class="actions">
+          <div id="place-status" role="status"></div>
+          <button type="button" id="log-here" class="submit">Log a walk here</button>
+        </div>
+      </div>
+
+      <form id="screen-details" class="screen" aria-labelledby="details-title" novalidate hidden>
+        <header class="header form-header">
+          <button type="button" id="details-back" class="back" aria-label="Back">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7l-7 7 7 7" /></svg>
+          </button>
+          <h1 id="details-title" tabindex="-1">Edit details</h1>
+        </header>
+        <main id="details-panel" class="panel fields">
+          <h2 id="details-place" class="details-place"></h2>
+          <div id="questions" class="questions">
+            <div id="kind-question"></div>
+            <div id="questions-outdoors" class="questions" hidden></div>
+            <div id="questions-venue" class="questions" hidden></div>
+          </div>
+          <div id="except-question" class="card except" role="group" aria-labelledby="except-title" aria-describedby="except-hint" hidden>
+            <p id="except-title" class="label">When can’t dogs be off-leash?</p>
+            <p id="except-hint" class="except-hint">Choose any that apply</p>
+            <div id="except-choices" class="answers answers-3"></div>
+            <textarea
+              id="off-leash-times"
+              class="text-input note-input"
+              rows="1"
+              maxlength="120"
+              aria-label="Add times or days (optional)"
+              placeholder="Add times or days"
+            ></textarea>
+          </div>
+          <div id="details-more" class="field" hidden>
+            <label class="label" for="place-note">Good to know</label>
+            <textarea
+              id="place-note"
+              class="text-input note-input"
+              rows="1"
+              maxlength="160"
+              placeholder="For example, muddy after rain"
+            ></textarea>
+            <div id="place-shots" class="shots is-empty" role="group" aria-label="Photos of the place">
+              <label class="add-shots">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6z" />
+                </svg>
+                <span>Add up to 4 photos</span>
+                <input type="file" accept="image/*" multiple aria-label="Add place photos" />
+              </label>
+            </div>
+            <p id="who-sees" class="place-hint">Only you can see this</p>
+          </div>
+        </main>
+        <div class="actions">
+          <p id="details-error" class="error" role="alert" hidden></p>
           <button type="submit" class="submit">Save</button>
         </div>
       </form>
@@ -494,6 +605,15 @@
     <dialog id="photo-viewer" class="photo-viewer" aria-label="Photo">
       <img id="viewer-image" alt="" />
       <button type="button" id="close-viewer" class="secondary">Close</button>
+    </dialog>
+
+    <dialog id="new-place-sheet" class="sheet" aria-labelledby="new-place-title">
+      <div class="sheet-body">
+        <h2 id="new-place-title">What’s it like for dogs?</h2>
+        <p id="new-place-text" class="sheet-text is-quiet"></p>
+        <button type="button" id="add-details" class="submit">Add details</button>
+        <button type="button" id="skip-details" class="secondary">Not now</button>
+      </div>
     </dialog>
 
     <dialog id="name-sheet" class="sheet" aria-labelledby="name-title">

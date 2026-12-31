@@ -19,12 +19,12 @@ export default defineConfig({
   projects: [
     {
       name: 'on-device',
-      testMatch: ['home.spec.ts', 'dogs.spec.ts'],
+      testMatch: ['home.spec.ts', 'dogs.spec.ts', 'places.spec.ts'],
       use: { ...phone, baseURL: 'http://localhost:4173' },
     },
     {
       name: 'with-account',
-      testMatch: ['account.spec.ts', 'photos.spec.ts'],
+      testMatch: ['account.spec.ts', 'photos.spec.ts', 'place-sync.spec.ts'],
       use: { ...phone, baseURL: 'http://localhost:4174' },
     },
   ],

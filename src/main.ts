@@ -3,6 +3,7 @@ import { renderAccount, startAccount } from './account';
 import { openSetUpDog, renderDogs, startDogScreens } from './dog-screens';
 import { allDogs } from './dogs';
 import { startLogScreen } from './log-screen';
+import { askAbout, renderPlace, startPlaceScreens } from './place-screens';
 import { currentScreen } from './screens';
 import { onFirstSync, onSync, sync } from './sync';
 import { hideToast } from './toast';
@@ -13,6 +14,7 @@ function render(): void {
   renderWalks();
   renderDogs();
   renderAccount();
+  renderPlace();
 }
 
 function save(): void {
@@ -20,7 +22,8 @@ function save(): void {
   void sync();
 }
 
-startLogScreen(save);
+startLogScreen(save, askAbout);
+startPlaceScreens(save);
 startDogScreens(save);
 onSync(render);
 onFirstSync(() => {

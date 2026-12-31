@@ -10,3 +10,16 @@ export function closeOnBackdrop(dialog: HTMLDialogElement): void {
     if (event.target === dialog) dialog.close();
   });
 }
+
+export function line(className: string, text: string): HTMLSpanElement {
+  const span = document.createElement('span');
+  span.className = className;
+  span.textContent = text;
+  return span;
+}
+
+/** Makes a text box as tall as its text. It has to be on show. */
+export function fitText(input: HTMLTextAreaElement): void {
+  input.style.height = 'auto';
+  input.style.height = `${input.scrollHeight}px`;
+}

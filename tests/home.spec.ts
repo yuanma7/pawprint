@@ -1,5 +1,5 @@
 import { test, expect, type Page } from '@playwright/test';
-import { pickTime } from './helpers';
+import { fakePlaces, notNow, pickTime } from './helpers';
 
 test.beforeEach(async ({ page }) => {
   await page.route('https://fonts.googleapis.com/**', (route) => route.abort());
@@ -180,30 +180,6 @@ test('shows walks that have no start time', async ({ page }) => {
   await expect(page.locator('.walk-when')).toHaveText('Today');
 });
 
-/** Stands in for Geoapify and OpenFreeMap, and returns the searches it was sent. */
-async function fakePlaces(page: Page) {
-  const searches: URL[] = [];
-  await page.route('https://api.geoapify.com/**', (route) => {
-    searches.push(new URL(route.request().url()));
-    return route.fulfill({
-      headers: { 'access-control-allow-origin': '*' },
-      json: {
-        results: [
-          { name: 'Creek Park', address_line2: '1 River Road, Springfield', place_id: 'p1', lat: 10.5, lon: 20.5 },
-          { address_line1: 'Creek Street', address_line2: 'Springfield', place_id: 'p2', lat: 11, lon: 21 },
-        ],
-      },
-    });
-  });
-  await page.route('https://tiles.openfreemap.org/**', (route) =>
-    route.fulfill({
-      headers: { 'access-control-allow-origin': '*' },
-      json: { version: 8, sources: {}, layers: [] },
-    }),
-  );
-  return searches;
-}
-
 test('finds a place, saves it and shows it on a map', async ({ page }) => {
   const searches = await fakePlaces(page);
   const place = page.getByLabel('Place (optional)');
@@ -215,6 +191,7 @@ test('finds a place, saves it and shows it on a map', async ({ page }) => {
   await expect(page.getByRole('listbox')).toBeHidden();
   await expect(page.locator('#place-map canvas')).toBeVisible();
   await page.getByRole('button', { name: 'Save' }).click();
+  await notNow(page);
 
   await page.reload();
   await expect(page.getByRole('listitem')).toContainText('Creek Park');
@@ -248,6 +225,7 @@ test('keeps a typed place when the search fails', async ({ page }) => {
   await page.getByLabel('Place (optional)').fill("Grandma's garden");
   await expect(page.getByText("Couldn't search for places.")).toBeVisible();
   await page.getByRole('button', { name: 'Save' }).click();
+  await notNow(page);
 
   await page.getByRole('listitem').getByRole('button').click();
   await expect(page.getByLabel('Place (optional)')).toHaveValue("Grandma's garden");
