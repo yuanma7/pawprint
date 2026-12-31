@@ -35,6 +35,11 @@ export async function fakeSupabase(context: BrowserContext) {
     shares: new Map<string, { place_key: string; with_name: boolean }>(), // by place key
     sharedPlaces: 0, // by everyone
     councilPlaces: [] as object[],
+    othersPlaces: [] as object[], // what others share, once there are 50
+    notes: [] as { id: string; reported: boolean }[], // others', about any place
+    reports: [] as object[],
+    isAdmin: false,
+    toReview: [] as { id: string; removed: boolean }[],
     photosDown: false,
     loseNextPhotoAnswer: false, // the photo arrives, but the app doesn't hear about it
     password: 'walk-the-dog', // for USER's account
@@ -48,6 +53,7 @@ export async function fakeSupabase(context: BrowserContext) {
     reading: Promise.resolve(),
   };
   await context.route('https://fonts.googleapis.com/**', (route) => route.abort());
+  await context.route('https://api.geoapify.com/**', (route) => route.abort());
   await context.route('http://supabase.test/**', async (route) => {
     const request = route.request();
     const url = new URL(request.url());
@@ -152,7 +158,26 @@ export async function fakeSupabase(context: BrowserContext) {
       return reply({ status: 'deleted' });
     }
     if (url.pathname === '/rest/v1/council_places') return reply(server.councilPlaces);
-    if (url.pathname === '/rest/v1/rpc/shared_place_count') return reply(server.sharedPlaces);
+    if (url.pathname === '/rest/v1/rpc/shared_places') {
+      const open = server.sharedPlaces >= 50;
+      return reply({ count: server.sharedPlaces, open, places: open ? server.othersPlaces : [] });
+    }
+    if (url.pathname === '/rest/v1/rpc/place_notes') return reply(server.notes);
+    if (url.pathname === '/rest/v1/rpc/report_note') {
+      const report = request.postDataJSON();
+      server.reports.push(report);
+      server.notes = server.notes.map((note) => (note.id === report.note_id ? { ...note, reported: true } : note));
+      return route.fulfill({ status: 204, headers: HEADERS });
+    }
+    if (url.pathname === '/rest/v1/rpc/is_admin') return reply(server.isAdmin);
+    if (url.pathname === '/rest/v1/rpc/reported_notes') return server.isAdmin ? reply(server.toReview) : fail(400, 'P0001');
+    if (url.pathname === '/rest/v1/rpc/review_note') {
+      const { report_id: id, remove } = request.postDataJSON();
+      server.toReview = remove
+        ? server.toReview.map((note) => (note.id === id ? { ...note, removed: true } : note))
+        : server.toReview.filter((note) => note.id !== id);
+      return route.fulfill({ status: 204, headers: HEADERS });
+    }
     if (url.pathname === '/rest/v1/walks') {
       if (request.method() === 'POST') {
         for (const row of request.postDataJSON() as Row[]) server.rows.set(row.id, row);

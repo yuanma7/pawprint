@@ -19,7 +19,7 @@ test('asks about a new place, and shows the answers on its page', async ({ page 
   await expect(sheet).toContainText('You walked at Creek Park for the first time.');
   await sheet.getByRole('button', { name: 'Add details' }).click();
 
-  await expect(heading(page, 'Edit details')).toBeVisible();
+  await expect(page.getByRole('heading', { name: /^(Add|Edit) details$/ })).toBeVisible();
   await expect(page.getByRole('group', { name: 'Off-leash' })).toBeHidden();
   await answer(page, 'What kind of place is it?', 'Outdoors Park, beach, trail');
   await answer(page, 'Off-leash', 'Sometimes');
@@ -49,7 +49,7 @@ test('asks about a new place, and shows the answers on its page', async ({ page 
   await openVisit(page);
   await page.getByRole('button', { name: 'See place' }).click();
   await expect(about(page)).toContainText('Off-leash, except when sport is on');
-  await page.getByRole('button', { name: 'Edit details' }).click();
+  await page.getByRole('button', { name: /^(Add|Edit) details$/ }).click();
   await expect(page.getByRole('group', { name: 'Shade' }).getByRole('button', { name: 'Lots' })).toHaveAttribute('aria-pressed', 'true');
   await expect(page.getByRole('textbox', { name: 'Good to know' })).toHaveValue('Muddy after rain');
 });
@@ -131,7 +131,7 @@ test('goes back from a place to the walk, without losing changes', async ({ page
   await openVisit(page);
   await page.getByLabel('Note (optional)').fill('Half written');
   await page.getByRole('button', { name: 'See place' }).click();
-  await page.getByRole('button', { name: 'Edit details' }).click();
+  await page.getByRole('button', { name: /^(Add|Edit) details$/ }).click();
   await page.goBack();
   await expect(heading(page, 'Creek Park')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();
@@ -177,7 +177,7 @@ test('a place that was only typed in has no map or directions', async ({ page })
   await page.getByRole('button', { name: 'See place' }).click();
   await expect(page.getByText('No address yet')).toBeVisible();
   await expect(page.getByRole('link', { name: 'Directions' })).toBeHidden();
-  await expect(page.getByRole('button', { name: 'Edit details' })).toBeVisible();
+  await expect(page.getByRole('button', { name: /^(Add|Edit) details$/ })).toBeVisible();
 });
 
 test('answers fit on the smallest phones', async ({ page }) => {

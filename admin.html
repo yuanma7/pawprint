@@ -1,0 +1,27 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#FFC233" />
+    <meta name="robots" content="noindex" />
+    <title>Reported notes, Pawprint</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;600;700&family=Gabarito:wght@700&display=swap"
+    />
+  </head>
+  <body>
+    <div class="app">
+      <header class="header"><h1>Reported notes</h1></header>
+      <main class="panel fields">
+        <p id="admin-message" class="admin-message" role="status">Loading…</p>
+        <a id="admin-link" class="secondary admin-link" href="/" hidden>Go to Pawprint</a>
+        <ul id="reported" class="reported" hidden></ul>
+      </main>
+    </div>
+    <script type="module" src="/src/admin.ts"></script>
+  </body>
+</html>

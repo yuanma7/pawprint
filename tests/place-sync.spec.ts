@@ -55,7 +55,7 @@ test('keeps place details and photos in the account', async ({ page, context }) 
   await expect.poll(() => image.evaluate((img: HTMLImageElement) => img.naturalWidth)).toBeGreaterThan(0);
 
   // Removing the photo removes it from the account.
-  await page.getByRole('button', { name: 'Edit details' }).click();
+  await page.getByRole('button', { name: /^(Add|Edit) details$/ }).click();
   await page.getByRole('button', { name: 'Remove photo 1' }).click();
   await save(page);
   await expect.poll(() => server.placePhotos.size).toBe(0);
@@ -105,7 +105,7 @@ test('an unsaved walk keeps its photos while looking at its place', async ({ pag
   await page.getByLabel('Add photos').setInputFiles(await smallPhoto(page));
   await expect(page.getByRole('button', { name: 'Open photo 1' })).toBeVisible();
   await page.getByRole('button', { name: 'See place' }).click();
-  await page.getByRole('button', { name: 'Edit details' }).click();
+  await page.getByRole('button', { name: /^(Add|Edit) details$/ }).click();
   await page.getByRole('button', { name: 'Back' }).click();
   await expect(heading(page, 'Elm Park')).toBeVisible();
   await page.getByRole('button', { name: 'Back' }).click();

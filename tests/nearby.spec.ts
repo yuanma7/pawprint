@@ -34,7 +34,7 @@ test('shows places from councils, even to a guest', async ({ page, context }) =>
   await expect(names(page)).toHaveText(['Booran Reserve', 'Lord Reserve', 'Pawfield Park']);
   await expect(page.getByRole('heading', { name: '3 places to walk' })).toBeVisible();
   await expect(page.locator('#places li').nth(1)).toContainText('Off-leash, except when sport is on');
-  await expect(page.locator('#places li').nth(1)).toContainText('From Glen Eira City Council');
+  await expect(page.locator('#places li').nth(1)).toContainText('Not been yet');
   await expect(page.getByRole('group', { name: 'Map of places' })).toBeVisible();
   await expect(page.getByText('coming soon')).toHaveCount(0);
   await expect(page.locator('#nearby-shared')).toHaveText('Places shared by dog owners will show up here once there are 50. So far there are 12.');
@@ -64,17 +64,18 @@ test("a council's place says where its details are from, until I add my own", as
   await openNearby(page, context);
   await page.locator('#places').getByRole('button', { name: /Lord Reserve/ }).click();
   await expect(page.locator('#facts')).toContainText('Off-leash, except when sport is on');
-  await expect(page.locator('#spot-note')).toHaveText('On leash near the barbecues');
+  await expect(page.locator('#notes li')).toHaveText(['On leash near the barbecues']);
   await expect(page.locator('#source-text')).toHaveText('From Glen Eira City Council, checked Dec 31, 2026. Follow the signs there, as rules can change.');
   await expect(page.getByRole('link', { name: 'See the council’s page' })).toHaveAttribute('href', 'https://www.gleneira.vic.gov.au/park');
   await expect(page.locator('#share-row')).toBeHidden(); // not mine to share
 
-  await button(page, 'Edit details').click();
+  await button(page, 'Add details').click();
   await page.getByRole('button', { name: /^Outdoors/ }).click();
   await page.getByRole('textbox', { name: 'Good to know' }).fill('Big puddles');
   await button(page, 'Save').click();
-  await expect(page.locator('#spot-note')).toHaveText('Big puddles');
-  await expect(page.locator('#source-text')).toHaveText('These are your own details. Glen Eira City Council also has a page about this place.');
+  await expect(page.locator('#notes li')).toHaveText([/^Big puddles\s*You$/, /^On leash near the barbecues\s*Glen Eira City Council$/]);
+  await expect(page.locator('#facts')).toContainText('Off-leash, except when sport is on'); // I didn't answer that
+  await expect(page.locator('#source-text')).toHaveText('Some of this is from Glen Eira City Council, checked Dec 31, 2026. Follow the signs there, as rules can change.');
 
   // A walk logged from here belongs to the same place.
   await button(page, 'Log a walk here').click();
