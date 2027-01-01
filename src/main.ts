@@ -4,6 +4,7 @@ import { openSetUpDog, renderDogs, startDogScreens } from './dog-screens';
 import { allDogs } from './dogs';
 import { startLogScreen } from './log-screen';
 import { askAbout, renderPlace, startPlaceScreens } from './place-screens';
+import './profile-screen';
 import { currentScreen } from './screens';
 import { renderPlaces, resetPlaces } from './places-tab';
 import { startReminder } from './reminder';

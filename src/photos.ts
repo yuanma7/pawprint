@@ -6,7 +6,7 @@ import { supabase } from './supabase';
 import { currentAccount, newId } from './walks';
 
 /** Where a picture belongs. Pictures of places are stored apart, as those may be shared one day. */
-export type Album = 'walk' | 'dog' | 'place' | 'shared'; // shared: a place's, from someone else
+export type Album = 'walk' | 'dog' | 'profile' | 'place' | 'shared'; // shared: a place's, from someone else
 
 const JOBS_KEY = 'pawprint.photo-jobs';
 const QUALITY = 0.82;
@@ -148,9 +148,9 @@ export async function draftPhoto(file: File, album: Album): Promise<string> {
   }
 }
 
-/** The same for the chosen part of a dog's photo. */
-export async function draftDogPhoto(image: HTMLImageElement, crop: Crop): Promise<string> {
-  return addDraft(await shrink(image, 512, crop), 'dog');
+/** The same for the chosen part of a photo of a dog or person. */
+export async function draftCropped(image: HTMLImageElement, crop: Crop, album: Album): Promise<string> {
+  return addDraft(await shrink(image, 512, crop), album);
 }
 
 function forget(id: string): void {

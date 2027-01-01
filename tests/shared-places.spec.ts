@@ -229,6 +229,19 @@ test('finds a suburb for someone who does not share where they are', async ({ pa
   await expect(page.getByRole('heading', { name: '2 places to walk' })).toBeVisible();
 });
 
+test('never sends where I am when searching for a suburb', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: -37.81234, longitude: 145.06789 });
+  const sent: string[] = [];
+  page.on('request', (request) => sent.push(decodeURIComponent(request.url())));
+  await open(page, context);
+  await expect(page.getByRole('heading', { name: '2 places near you' })).toBeVisible();
+  await page.getByRole('searchbox').fill('Northcote');
+  await button(page, 'Show places near “Northcote”').click();
+  await expect.poll(() => sent.some((url) => url.includes('circle:145.1,-37.8,'))).toBe(true); // only roughly
+  expect(sent.filter((url) => /37\.812|145\.067/.test(url))).toEqual([]);
+});
+
 test('the admin page is only for admins', async ({ page, context }) => {
   const server = await fakeSupabase(context);
   await page.goto('/admin.html');

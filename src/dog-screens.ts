@@ -1,11 +1,11 @@
 import { avatar } from './avatar';
 import { openCalendar } from './calendar';
 import { confirmDelete } from './confirm-delete';
-import { cropPhoto } from './crop-photo';
 import { ageLabel, longDate } from './dates';
 import { byId, line } from './dom';
 import { loadDogs, saveDog, type Dog } from './dogs';
-import { closePicture, discardDrafts, draftDogPhoto, dropPhotos, keepDrafts, openPicture, type Crop } from './photos';
+import { photoPicker } from './photo-picker';
+import { dropPhotos, keepDrafts } from './photos';
 import { lastOn } from './place-words';
 import { goBack, goTo, onScreen } from './screens';
 import { hideToast, showToast } from './toast';
@@ -16,15 +16,10 @@ const nameInput = byId<HTMLInputElement>('dog-name');
 const breedInput = byId<HTMLInputElement>('dog-breed');
 const birthdayButton = byId<HTMLButtonElement>('dog-birthday');
 const errorText = byId('dog-error');
-const adjustButton = byId<HTMLButtonElement>('adjust-photo');
-const removeButton = byId<HTMLButtonElement>('remove-photo');
 
 let editing: Dog | null = null; // null while adding a dog
 let birthday: string | null = null;
-let photo: string | null = null;
-let original: { image: HTMLImageElement; crop: Crop } | null = null; // the whole photo, until the form closes
-let opened = 0; // changes each time the form opens, so that a late photo isn't added to another dog
-let choosing: Promise<void> = Promise.resolve();
+let opened = 0; // changes each time the form opens, so that a late save isn't used for another dog
 let saving = false;
 let settingUp = false; // the first dog of a new account
 let onAdded: ((dog: Dog) => void) | null = null; // set when a walk is waiting for the dog
@@ -72,48 +67,12 @@ function renderBirthday(): void {
   birthdayButton.setAttribute('aria-label', birthday ? `Birthday ${text}, change` : 'Choose a birthday');
 }
 
-function renderPhoto(): void {
-  byId('dog-photo').replaceChildren(avatar('avatar-form', photo));
-  byId('dog-photo-text').textContent = photo ? 'Change photo' : 'Add photo';
-  adjustButton.hidden = original === null;
-  removeButton.hidden = photo === null;
-}
-
-function setOriginal(next: typeof original): void {
-  if (original && original.image !== next?.image) closePicture(original.image);
-  original = next;
-}
-
-/** Shows the photo to be moved and zoomed, then uses the part that was chosen. */
-async function adjustPhoto(image: HTMLImageElement, start: Crop | null): Promise<void> {
-  const current = opened;
-  const crop = await cropPhoto(image, start);
-  if (!crop) return;
-  const id = await draftDogPhoto(image, crop);
-  if (opened !== current) return;
-  photo = id;
-  setOriginal({ image, crop });
-  showError('');
-  renderPhoto();
-}
-
-async function choosePhoto(file: File): Promise<void> {
-  const current = opened;
-  let image: HTMLImageElement | null = null;
-  try {
-    image = await openPicture(file);
-    if (opened === current) await adjustPhoto(image, null);
-  } catch {
-    if (opened === current) showError("That photo couldn't be opened. Try a different one.");
-  } finally {
-    if (image && original?.image !== image) closePicture(image); // cancelled
-  }
-}
-
 function showError(message: string): void {
   errorText.textContent = message;
   errorText.hidden = message === '';
 }
+
+const picker = photoPicker({ id: 'dog-photo', album: 'dog', draw: (photo) => avatar('avatar-form', photo), onError: showError });
 
 function open(dog: Dog | null, added: ((dog: Dog) => void) | null, isSetUp = false): void {
   hideToast();
@@ -129,11 +88,8 @@ function open(dog: Dog | null, added: ((dog: Dog) => void) | null, isSetUp = fal
   byId('set-up-sign-out').hidden = !settingUp;
   byId('set-up-hint').hidden = !settingUp;
   byId('delete-dog').hidden = dog === null;
-  discardDrafts('dog');
   opened += 1;
-  setOriginal(null);
-  photo = dog?.photo ?? null;
-  renderPhoto();
+  picker.open(dog?.photo ?? null);
   renderBirthday();
   goTo('dog');
   byId('dog-panel').scrollTop = 0;
@@ -152,24 +108,6 @@ export function openSetUpDog(): void {
 byId('new-dog').addEventListener('click', () => openNewDog());
 byId('dog-back').addEventListener('click', goBack);
 nameInput.addEventListener('input', () => showError(''));
-const photoInput = byId<HTMLInputElement>('dog-photo-input');
-photoInput.addEventListener('change', () => {
-  const file = photoInput.files?.[0];
-  photoInput.value = '';
-  if (file) choosing = choosing.then(() => choosePhoto(file));
-});
-// The saved photo is only deleted once the form is saved, so going back keeps it.
-removeButton.addEventListener('click', () => {
-  photo = null;
-  setOriginal(null);
-  showError('');
-  renderPhoto();
-  photoInput.focus();
-});
-adjustButton.addEventListener('click', () => {
-  const chosen = original;
-  if (chosen) choosing = choosing.then(() => adjustPhoto(chosen.image, chosen.crop)).catch(() => showError("That photo couldn't be changed."));
-});
 birthdayButton.addEventListener('click', () =>
   openCalendar(
     birthday,
@@ -196,7 +134,7 @@ form.addEventListener('submit', async (event) => {
   let dog: Dog;
   saving = true;
   try {
-    await choosing;
+    const photo = await picker.chosen();
     if (opened !== current) return; // they left while the photo was being prepared
     if (photo) await keepDrafts([photo]);
     dog = saveDog({ ...editing, name, breed: breedInput.value.trim(), birthday, photo });
@@ -235,6 +173,6 @@ export function startDogScreens(listener: () => void): void {
   onScreen((_, previous) => {
     if (previous !== 'dog') return;
     opened += 1;
-    setOriginal(null);
+    picker.close();
   });
 }

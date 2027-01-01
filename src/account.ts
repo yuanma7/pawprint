@@ -1,8 +1,9 @@
 import { isAuthError, type AuthError, type SupabaseClient } from '@supabase/supabase-js';
+import { face } from './avatar';
 import { startDeleteAccount } from './delete-account';
 import { byId, closeOnBackdrop, line } from './dom';
 import { adoptLocalDogs, forgetDogs, readDogs, waitingDogs } from './dogs';
-import { adoptLocalPhotos, forgetPhotos, waitingPhotos } from './photos';
+import { adoptLocalPhotos, dropPhotos, forgetPhotos, keepDrafts, waitingPhotos } from './photos';
 import { adoptLocalPlaces, forgetPlaces, readPlaces, waitingPlaces } from './place-details';
 import { forgetReminder, receiveReminder, renderReminderSetting } from './reminder';
 import { goTo } from './screens';
@@ -17,6 +18,7 @@ interface Account {
   id: string;
   email: string;
   name: string; // first name, empty on accounts from before names were added
+  photo: string | null; // only they can see it
 }
 
 // Kept apart from Supabase's own session, which can't be renewed without a signal.
@@ -77,7 +79,7 @@ function readAccount(): Account | null {
   try {
     const saved = JSON.parse(localStorage.getItem(ACCOUNT_KEY) ?? 'null');
     if (typeof saved?.id !== 'string' || typeof saved?.email !== 'string') return null;
-    return { ...saved, name: typeof saved.name === 'string' ? saved.name : '' };
+    return { ...saved, name: typeof saved.name === 'string' ? saved.name : '', photo: typeof saved.photo === 'string' ? saved.photo : null };
   } catch {
     return null;
   }
@@ -110,7 +112,7 @@ function render(): void {
   }
   byId('auth-text').textContent = message;
   byId('auth-text').hidden = byId('auth-text').textContent === '';
-  byId('first-name-field').hidden = mode !== 'create';
+  byId('first-name-field').hidden = byId('privacy-note').hidden = mode !== 'create';
   byId('adopt-note').hidden = !(mode === 'sign-in' || mode === 'create') || !(hasLocalWalks() || readDogs(null).length > 0);
   byId('email-field').hidden = mode === 'sent' || mode === 'new-password';
   byId('password-field').hidden = !hasPassword;
@@ -328,13 +330,36 @@ window.addEventListener('popstate', () => {
   if (guest && signInOpen) closeSignIn();
 });
 
-function setName(name: string): void {
+function setProfile(name: string, photo: string | null): void {
   if (!account) return;
-  account = { ...account, name };
+  account = { ...account, name, photo };
   localStorage.setItem(ACCOUNT_KEY, JSON.stringify(account));
   onChange();
 }
 
+export const profilePhoto = (): string | null => account?.photo ?? null;
+
+/** Returns what went wrong, or nothing once it is saved. */
+export async function saveProfile(name: string, photo: string | null): Promise<string> {
+  if (!supabase || !account) return 'Sign in to change your profile.';
+  const { id, photo: old } = account;
+  const { error } = await supabase.auth.updateUser({ data: { first_name: name, photo } });
+  if (error) return explain(error);
+  if (account?.id !== id) return '';
+  try {
+    if (photo) await keepDrafts([photo]);
+  } catch (problem) {
+    console.warn('Could not keep the photo', problem);
+    await supabase.auth.updateUser({ data: { photo: old } });
+    return "Your photo couldn't be saved. Check that your browser allows site storage.";
+  }
+  if (old && old !== photo) dropPhotos([old], 'profile');
+  setProfile(name, photo);
+  void sync();
+  return '';
+}
+
+// Asked for when someone wants to share with their name, but hasn't added it.
 const nameSheet = byId<HTMLDialogElement>('name-sheet');
 const newNameInput = byId<HTMLInputElement>('new-name');
 const nameError = byId('name-error');
@@ -353,7 +378,6 @@ export function askFirstName(): void {
   nameSheet.showModal();
   newNameInput.focus();
 }
-byId('change-name').addEventListener('click', askFirstName);
 byId('cancel-name').addEventListener('click', () => nameSheet.close());
 closeOnBackdrop(nameSheet);
 byId('name-form').addEventListener('submit', async (event) => {
@@ -367,7 +391,7 @@ byId('name-form').addEventListener('submit', async (event) => {
   const { error } = await supabase.auth.updateUser({ data: { first_name: name } });
   button.disabled = false;
   if (error) return showNameError(explain(error));
-  setName(name);
+  setProfile(name, profilePhoto());
   nameSheet.close();
 });
 
@@ -397,11 +421,9 @@ function renderShared(): void {
 }
 
 export function renderAccount(): void {
-  const initial = account?.name.trim().charAt(0).toUpperCase() ?? '';
-  byId('account-initial').textContent = initial;
-  byId('account-person').toggleAttribute('hidden', initial !== '');
+  byId('account-face').replaceChildren(face('account-icon', firstName(), profilePhoto()));
   byId('account-title').textContent = account ? account.name || 'Signed in as' : 'You’re a guest';
-  byId('change-name').hidden = account === null;
+  byId('edit-profile').hidden = account === null;
   renderReminderSetting();
   renderShared();
   byId('guest-actions').hidden = account !== null;
@@ -490,12 +512,13 @@ export function startAccount(listener: () => void): void {
       if (session?.user) {
         const { id, email = '', user_metadata: details } = session.user;
         const name = typeof details?.first_name === 'string' ? details.first_name : '';
+        const photo = typeof details?.photo === 'string' ? details.photo : null;
         if (openedFromLink && busy) {
           busy = '';
           render();
         }
-        if (account?.id !== id || account.email !== email) setAccount({ id, email, name });
-        else if (account.name !== name) setName(name);
+        if (account?.id !== id || account.email !== email) setAccount({ id, email, name, photo });
+        else if (account.name !== name || account.photo !== photo) setProfile(name, photo);
         receiveReminder(id, details);
         void sync();
       } else if (event === 'SIGNED_OUT' && account) {
