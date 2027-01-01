@@ -1,4 +1,5 @@
-// Where the person is, only asked for when they sort or filter by distance. It is never saved or sent.
+// Where the person is, only asked for when they sort or filter by distance. It is never saved. A suburb
+// search sends it rounded to about 10 km, and nothing else sends it.
 
 export interface Position {
   lat: number;

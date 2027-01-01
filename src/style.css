@@ -1818,6 +1818,42 @@ h2 + .card {
   line-height: 1.4;
 }
 
+/* The person's photo, or the first letter of their name */
+.face {
+  font-family: var(--display);
+  font-weight: 700;
+}
+
+.face svg {
+  fill: none;
+}
+
+.face.avatar-form {
+  font-size: 44px;
+}
+
+.profile-note {
+  color: var(--saddle);
+  font-size: 16px;
+  line-height: 1.4;
+}
+
+.account-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 24px;
+}
+
+.account-links a,
+.privacy-note a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: inherit;
+  font-size: 16px;
+  font-weight: 600;
+}
+
 /* Account */
 .account-header {
   gap: 12px;
@@ -1956,6 +1992,34 @@ h2 + .card {
   font-size: 16px;
   font-weight: 600;
   line-height: 24px;
+}
+
+/* The privacy page */
+.privacy {
+  padding: 20px 24px 24px;
+  font-size: 16px;
+  line-height: 24px;
+}
+
+.privacy h2 {
+  margin: 24px 0 8px;
+}
+
+.privacy ul {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding-left: 20px;
+}
+
+.privacy a:not(.secondary) {
+  color: inherit;
+}
+
+.privacy .privacy-date {
+  margin: 24px 0;
+  color: var(--saddle);
 }
 
 /* The admin page */

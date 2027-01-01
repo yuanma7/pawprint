@@ -323,7 +323,7 @@ test('cancelling leaves the dog photo as it was', async ({ page, context }) => {
   await continueAsGuest(page);
   await openCrop(page);
   await cropSheet(page).getByRole('button', { name: 'Cancel' }).click();
-  await expect(page.getByText('Add photo', { exact: true })).toBeVisible();
+  await expect(page.locator('#dog-photo-text', { hasText: 'Add photo' })).toBeVisible();
   await expect(page.getByRole('button', { name: 'Adjust photo' })).toBeHidden();
   await save(page);
   await expect(page.getByRole('button', { name: 'Edit Biscuit' })).toBeVisible();
@@ -342,7 +342,7 @@ test('a dog photo can be removed, but only once it is saved', async ({ page, con
   const remove = page.getByRole('button', { name: 'Remove photo' });
   await page.getByRole('button', { name: 'Edit Biscuit' }).click();
   await remove.click();
-  await expect(page.getByText('Add photo', { exact: true })).toBeVisible();
+  await expect(page.locator('#dog-photo-text', { hasText: 'Add photo' })).toBeVisible();
   await expect(remove).toBeHidden();
   await page.getByRole('button', { name: 'Back' }).click();
   await isDrawn(page, '#dogs .avatar img');
@@ -354,4 +354,58 @@ test('a dog photo can be removed, but only once it is saved', async ({ page, con
   await expect(page.locator('#dogs .avatar img')).toHaveCount(0);
   await expect.poll(() => server.photos.size).toBe(0);
   await expect.poll(() => dogsIn(server)[0].photo_id).toBeNull();
+});
+
+test('a profile photo can be added, changed and removed', async ({ page, context }) => {
+  const server = await fakeSupabase(context);
+  await openLink(page);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  const face = page.locator('#account-face');
+  const edit = page.getByRole('button', { name: 'Edit your profile' });
+  await expect(face).toHaveText('S');
+
+  // Going back keeps things as they were.
+  await edit.click();
+  await page.getByLabel('Add photo of you').setInputFiles(await bands(page));
+  await cropDone(page);
+  await page.getByRole('button', { name: 'Back' }).click();
+  await expect(face.locator('img')).toHaveCount(0);
+
+  await edit.click();
+  await page.getByLabel('Add photo of you').setInputFiles(await bands(page));
+  await cropDone(page);
+  await page.getByRole('button', { name: 'Adjust photo' }).click();
+  await drag(page, 2000); // to its left edge
+  await cropDone(page);
+  await save(page);
+  await isDrawn(page, '#account-face img');
+  await expect.poll(() => server.photos.size).toBe(1);
+  const [[path, jpeg]] = server.photos;
+  expect(path).toBe(`${USER.id}/${server.settings.photo}.jpg`); // in their own, private folder
+  expect(await look(page, jpeg)).toEqual({ size: [512, 512], colors: ['red', 'red', 'red'] });
+
+  // It comes back from the account on a device that doesn't have it.
+  await page.getByRole('button', { name: 'Sign out' }).click();
+  await expect(page.getByRole('heading', { name: 'Sign in' })).toBeVisible();
+  await page.goto('about:blank'); // so that the link loads the app again
+  await openLink(page);
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await isDrawn(page, '#account-face img');
+
+  await edit.click();
+  await page.getByLabel('Change photo of you').setInputFiles(await photo(page));
+  await cropDone(page);
+  server.down = true;
+  await save(page);
+  await expect(page.getByText("Couldn't connect.")).toBeVisible();
+  server.down = false;
+  await save(page);
+  await expect.poll(() => server.photos.size === 1 && !server.photos.has(path)).toBe(true);
+
+  await edit.click();
+  await page.getByRole('button', { name: 'Remove photo' }).click();
+  await save(page);
+  await expect(face).toHaveText('S');
+  await expect(face.locator('img')).toHaveCount(0);
+  await expect.poll(() => server.photos.size).toBe(0);
 });

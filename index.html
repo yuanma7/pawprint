@@ -5,6 +5,19 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <meta name="theme-color" content="#FFC233" />
     <title>Pawprint</title>
+    <meta name="description" content="Log your dog’s walks, and find good places to go." />
+    <link rel="icon" href="/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <meta property="og:title" content="Pawprint" />
+    <meta property="og:description" content="Log your dog’s walks, and find good places to go." />
+    <meta property="og:type" content="website" />
+    <meta property="og:url" content="https://pawprint-inky.vercel.app/" />
+    <meta property="og:image" content="https://pawprint-inky.vercel.app/preview.png" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="Pawprint, with a dog looking over the edge" />
+    <meta name="twitter:card" content="summary_large_image" />
     <link rel="preconnect" href="https://fonts.googleapis.com" />
     <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
     <link
@@ -104,6 +117,9 @@
             <label id="password-label" class="label" for="password">Password</label>
             <input id="password" class="text-input" type="password" />
           </div>
+          <p id="privacy-note" class="privacy-note" hidden>
+            <a href="/privacy.html" target="_blank" rel="noopener">What Pawprint saves, and who can see it</a>
+          </p>
           <button type="button" id="forgot-password" class="text-button">Forgot password?</button>
         </form>
       </div>
@@ -280,15 +296,12 @@
       <div id="screen-account" class="screen" hidden>
         <header class="header account-header">
           <h1 class="unseen" tabindex="-1">Account</h1>
-          <span class="account-icon" aria-hidden="true">
-            <span id="account-initial"></span>
-            <svg id="account-person" class="icon" viewBox="0 0 24 24"><use href="#icon-person" /></svg>
-          </span>
+          <span id="account-face"></span>
           <div class="account-who">
             <h2 id="account-title"></h2>
             <p id="account-email"></p>
           </div>
-          <button type="button" id="change-name" aria-label="Edit your name" aria-haspopup="dialog">Edit</button>
+          <button type="button" id="edit-profile" aria-label="Edit your profile">Edit</button>
         </header>
         <main class="panel account-panel">
           <p id="account-waiting" class="account-waiting" hidden></p>
@@ -307,6 +320,10 @@
             <ul id="shared-places" class="walks shared-places"></ul>
             <p id="none-shared" class="none-shared">Nothing shared yet. Your places are private until you share them.</p>
           </section>
+          <p class="account-links">
+            <a href="mailto:yuansoulcrafts@gmail.com?subject=Pawprint%20feedback">Send feedback</a>
+            <a href="/privacy.html" target="_blank" rel="noopener">Privacy</a>
+          </p>
           <button type="button" id="sign-out" class="secondary">Sign out</button>
           <button type="button" id="delete-account" class="text-button" aria-haspopup="dialog">Delete my account</button>
         </main>
@@ -421,6 +438,44 @@
         </div>
       </form>
 
+      <form id="screen-profile" class="screen" aria-labelledby="profile-title" novalidate hidden>
+        <header class="header form-header">
+          <button type="button" id="profile-back" class="back" aria-label="Back">
+            <svg class="icon" aria-hidden="true" viewBox="0 0 24 24"><path d="M20 12H4m7-7l-7 7 7 7" /></svg>
+          </button>
+          <h1 id="profile-title" tabindex="-1">Edit profile</h1>
+        </header>
+        <main id="profile-panel" class="panel fields">
+          <div class="dog-photo-field">
+            <label class="dog-photo">
+              <span id="profile-photo"></span>
+              <span class="dog-photo-pill">
+                <svg class="icon" aria-hidden="true" viewBox="0 0 24 24">
+                  <path d="M4 8h3.5L9 5.5h6L16.5 8H20v11H4zM12 16.5a3.3 3.3 0 1 0 0-6.6 3.3 3.3 0 0 0 0 6.6z" />
+                </svg>
+                <span id="profile-photo-text">Add photo</span>
+              </span>
+              <input id="profile-photo-input" type="file" accept="image/*" aria-label="Add photo of you" />
+            </label>
+            <div class="dog-photo-links">
+              <button type="button" id="profile-photo-adjust" class="text-button" aria-haspopup="dialog" hidden>Adjust photo</button>
+              <button type="button" id="profile-photo-remove" class="text-button" hidden>Remove photo</button>
+            </div>
+          </div>
+          <div class="field">
+            <label class="label" for="profile-name">First name</label>
+            <input id="profile-name" class="text-input" type="text" maxlength="40" autocomplete="given-name" />
+          </div>
+          <p class="profile-note">
+            Only you can see your photo. Other dog owners see your first name when you share a place with your name.
+          </p>
+        </main>
+        <div class="actions">
+          <p id="profile-error" class="error" role="alert" hidden></p>
+          <button type="submit" id="save-profile" class="submit">Save</button>
+        </div>
+      </form>
+
       <form id="screen-dog" class="screen" aria-labelledby="dog-title" novalidate hidden>
         <header class="header form-header">
           <button type="button" id="dog-back" class="back" aria-label="Back">
@@ -448,8 +503,8 @@
               <input id="dog-photo-input" type="file" accept="image/*" />
             </label>
             <div class="dog-photo-links">
-              <button type="button" id="adjust-photo" class="text-button" aria-haspopup="dialog" hidden>Adjust photo</button>
-              <button type="button" id="remove-photo" class="text-button" hidden>Remove photo</button>
+              <button type="button" id="dog-photo-adjust" class="text-button" aria-haspopup="dialog" hidden>Adjust photo</button>
+              <button type="button" id="dog-photo-remove" class="text-button" hidden>Remove photo</button>
             </div>
           </div>
           <p id="set-up-hint" class="set-up-hint" hidden>More than one dog? You can add others later.</p>

@@ -416,9 +416,9 @@ test('shows the first name, and lets people add or change it', async ({ page, co
   await page.goto('/');
   await signIn(page, 'walk-the-dog');
   await page.getByRole('button', { name: 'Account', exact: true }).click();
-  await page.getByRole('button', { name: 'Edit your name' }).click();
-  await page.getByRole('dialog').getByLabel('First name').fill('Sam');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Edit your profile' }).click();
+  await page.locator('#screen-profile').getByLabel('First name').fill('Sam');
+  await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByRole('heading', { name: 'Sam' })).toBeVisible();
   await expect(page.getByText(USER.email)).toBeVisible();
   expect(server.firstName).toBe('Sam');
@@ -427,9 +427,9 @@ test('shows the first name, and lets people add or change it', async ({ page, co
   await page.getByRole('button', { name: 'Account', exact: true }).click();
   await expect(page.getByRole('heading', { name: 'Sam' })).toBeVisible();
   server.down = true;
-  await page.getByRole('button', { name: 'Edit your name' }).click();
-  await page.getByRole('dialog').getByLabel('First name').fill('Alex');
-  await page.getByRole('dialog').getByRole('button', { name: 'Save' }).click();
+  await page.getByRole('button', { name: 'Edit your profile' }).click();
+  await page.locator('#screen-profile').getByLabel('First name').fill('Alex');
+  await page.getByRole('button', { name: 'Save' }).click();
   await expect(page.getByText("Couldn't connect.")).toBeVisible();
 });
 
@@ -598,4 +598,20 @@ test('says so if the account could not be deleted', async ({ page, context }) =>
   await sheet.getByRole('button', { name: 'Cancel' }).click();
   await page.getByRole('button', { name: 'Walks', exact: true }).click();
   await expect(page.locator('#walks')).toContainText('Still here');
+});
+
+test('links to the privacy page before signing up, and from Account', async ({ page, context }) => {
+  await fakeSupabase(context);
+  await page.goto('/');
+  const link = page.locator('#sign-in').getByRole('link', { name: 'What Pawprint saves, and who can see it' });
+  await expect(link).toBeHidden(); // signing in
+  await page.getByRole('button', { name: 'Create account' }).click();
+  await expect(link).toHaveAttribute('href', '/privacy.html');
+  await page.getByRole('button', { name: 'Continue as a guest' }).click();
+  await page.getByRole('button', { name: 'Account', exact: true }).click();
+  await expect(page.getByRole('link', { name: 'Send feedback' })).toHaveAttribute('href', /^mailto:/);
+  await expect(page.getByRole('button', { name: 'Edit your profile' })).toBeHidden(); // guests have none
+  const opened = context.waitForEvent('page');
+  await page.getByRole('link', { name: 'Privacy' }).click();
+  await expect((await opened).getByRole('heading', { name: 'Your privacy', exact: true })).toBeVisible();
 });

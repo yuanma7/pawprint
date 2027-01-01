@@ -21,9 +21,12 @@ const key = import.meta.env.VITE_GEOAPIFY_KEY;
 /** False until a Geoapify key is set up. Places can still be typed in. */
 export const canSearchPlaces = Boolean(key);
 
+/** Within about 10 km, as a search only needs to know roughly where to look. */
+const rough = (degrees: number) => Math.round(degrees * 10) / 10;
+
 /** Finds places matching the text, starting near the given place, or else in the person's country. */
 export async function searchPlaces(text: string, near: Place | null, signal: AbortSignal): Promise<Place[]> {
-  const nearby = near?.lat !== undefined && near.lng !== undefined ? `proximity:${near.lng},${near.lat}|` : '';
+  const nearby = near?.lat !== undefined && near.lng !== undefined ? `proximity:${rough(near.lng)},${rough(near.lat)}|` : '';
   const params = new URLSearchParams({
     text,
     format: 'json',
@@ -46,7 +49,7 @@ export async function searchPlaces(text: string, near: Place | null, signal: Abo
 
 /** The middle of a suburb, town or postcode. Looks around the given position first, as many share a name. */
 export async function findArea(text: string, near: { lat: number; lng: number } | null): Promise<Place | null> {
-  const areas = near ? [`circle:${near.lng},${near.lat},100000`, ''] : [''];
+  const areas = near ? [`circle:${rough(near.lng)},${rough(near.lat)},100000`, ''] : [''];
   for (const filter of areas) {
     const params = new URLSearchParams({ text, type: 'locality', format: 'json', limit: '1', bias: 'countrycode:auto', apiKey: key });
     if (filter) params.set('filter', filter);
