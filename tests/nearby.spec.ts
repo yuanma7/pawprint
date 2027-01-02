@@ -141,3 +141,49 @@ test('keeps the last list without a signal, and can try again', async ({ page, c
   await button(page, 'Try again').click();
   await expect(names(page)).toHaveCount(3);
 });
+
+test('a café says where it is from, in words that fit a café', async ({ page, context }) => {
+  const server = await openNearby(page, context);
+  server.councilPlaces = [
+    park('Good Dog Café', -37.9, {
+      kind: 'venue', dogs_allowed: 'outside', note: 'Dogs are welcome on the deck', source_name: 'Good Dog Café', source_url: 'https://cafe.test/dogs',
+    }),
+  ];
+  await button(page, 'My places').click();
+  await button(page, 'Nearby').click();
+  await expect(page.locator('#places li')).toContainText('Dogs allowed outside only');
+  await page.locator('#places').getByRole('button', { name: /Good Dog Café/ }).click();
+  await expect(page.locator('#facts li')).toHaveText(['Dogs allowed outside only']);
+  await expect(page.locator('#source-text')).toHaveText('From Good Dog Café, checked Dec 31, 2026. Ask when you arrive, as rules can change.');
+  await expect(page.getByRole('link', { name: 'See where this is from' })).toHaveAttribute('href', 'https://cafe.test/dogs');
+});
+
+test('asks for the first place where there are few', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: -37.5, longitude: 145 }); // over 30 km from the nearest
+  await openNearby(page, context);
+  await expect(page.getByRole('heading', { name: 'No places near you yet' })).toBeVisible();
+  await expect(page.locator('#places-count')).toHaveText('All 3 places'); // not "near you"
+  // Not while they are looking for something else.
+  await page.getByRole('searchbox').fill('Lord');
+  await expect(page.locator('#few-places')).toBeHidden();
+  await page.getByRole('searchbox').fill('');
+  await button(page, 'My places').click();
+  await expect(page.locator('#few-places')).toBeHidden();
+  await button(page, 'Nearby').click();
+  await button(page, 'Add the first place').click();
+  await expect(page.locator('#place')).toBeVisible(); // the walk form
+});
+
+test('counts the few places that are close, and says nothing where there are enough', async ({ page, context }) => {
+  await context.grantPermissions(['geolocation']);
+  await context.setGeolocation({ latitude: -37.8, longitude: 145 });
+  const server = await openNearby(page, context); // one park here, and the next is 5.6 km away
+  await expect(page.getByRole('heading', { name: 'Only 1 place near you so far' })).toBeVisible();
+  await expect(button(page, 'Add a place')).toBeVisible();
+  server.councilPlaces = [...PARKS, park('Creek Park', -37.81), park('Hill Park', -37.82)];
+  await button(page, 'My places').click();
+  await button(page, 'Nearby').click();
+  await expect(names(page)).toHaveCount(5);
+  await expect(page.locator('#few-places')).toBeHidden();
+});

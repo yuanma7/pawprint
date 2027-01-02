@@ -22,7 +22,7 @@ Some answers are harder than “yes” or “no”. Around Melbourne, many off-l
 
 - **Walks:** log the time, place, photos and which dogs came. See each dog’s week, with an optional reminder in the app.
 - **Places:** save what a place is like for dogs, such as off-leash rules, fencing, water and shade.
-- **Nearby:** find parks on a map and filter them. It starts with parks from Melbourne council websites, and other dog owners add to it.
+- **Nearby:** find parks on a map and filter them. It starts with parks from Melbourne council websites and a few dog-friendly cafés and pubs, and other dog owners add to it.
 - **Sharing:** share a place with your first name or anonymously. Notes can be reported, and an admin reviews them.
 - **Works without a signal:** walks are saved on the phone first, and upload later.
 

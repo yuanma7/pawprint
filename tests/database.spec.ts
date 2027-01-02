@@ -139,7 +139,17 @@ test('lets everyone read council places, and nobody change them', async () => {
   for (const user of [null, SAM]) {
     const rows = await as(user, 'select * from council_places');
     expect(rows.length).toBeGreaterThan(0);
-    for (const row of rows) expect(String(row.source_url)).toMatch(/^https:\/\/[\w./?=-]+\.vic\.gov\.au\//);
+    for (const row of rows) {
+      const isVenue = row.kind === 'venue';
+      // Parks are only from councils. A café or pub says where it is from, and when that was checked.
+      expect(String(row.source_url), String(row.name)).toMatch(isVenue ? /^https:\/\// : /^https:\/\/[\w./?=-]+\.vic\.gov\.au\//);
+      if (isVenue) expect(row, String(row.name)).toMatchObject({ off_leash: null, checked_on: expect.any(Date) });
+      else expect(row.dogs_allowed, String(row.name)).toBeNull();
+    }
+    // None is there twice, under another id.
+    const near = (a: (typeof rows)[0], b: (typeof rows)[0]) =>
+      a !== b && a.name === b.name && Math.abs(Number(a.lat) - Number(b.lat)) < 0.003 && Math.abs(Number(a.lng) - Number(b.lng)) < 0.003;
+    expect(rows.filter((row) => rows.some((other) => near(row, other))).map((row) => row.name)).toEqual([]);
     await expect(as(user, "update council_places set off_leash = 'yes'")).rejects.toThrow('permission denied');
     await expect(as(user, 'delete from council_places')).rejects.toThrow('permission denied');
     await expect(as(user, "insert into council_places (geo_id, name) values ('x', 'x')")).rejects.toThrow('permission denied');
