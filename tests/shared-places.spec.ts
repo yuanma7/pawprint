@@ -151,7 +151,7 @@ test('marks where I am and have been, and lists what is tapped on the map', asyn
   await context.grantPermissions(['geolocation']);
   await context.setGeolocation({ latitude: -37.85, longitude: 145 });
   const server = await open(page, context);
-  await expect(page.getByRole('heading', { name: '2 places near you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'All 2 places' })).toBeVisible();
   await expect(page.getByRole('img', { name: 'You are here' })).toBeVisible();
   const pin = (name: string) => page.getByRole('group', { name: 'Map of places' }).getByRole('button', { name, exact: true });
   await expect(pin('Creek Park')).toHaveClass(/is-new/);
@@ -222,7 +222,8 @@ test('finds a suburb for someone who does not share where they are', async ({ pa
   await expect(page.getByText('We couldn’t find “Nowhere”.')).toBeVisible();
   await search.fill('Northcote');
   await search.press('Enter'); // no place has this in its name or address
-  await expect(page.getByRole('heading', { name: '2 places near Northcote' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'Only 1 place near Northcote so far' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'All 2 places' })).toBeVisible();
   expect(searches.at(-1)!.searchParams.get('filter')).toContain('circle:'); // near the places, not on the other side of the world
   await expect(page.locator('#places li').first()).toContainText(/Creek Park.*1.1 km away, not been yet/s);
   await button(page, 'Clear').click();
@@ -235,7 +236,7 @@ test('never sends where I am when searching for a suburb', async ({ page, contex
   const sent: string[] = [];
   page.on('request', (request) => sent.push(decodeURIComponent(request.url())));
   await open(page, context);
-  await expect(page.getByRole('heading', { name: '2 places near you' })).toBeVisible();
+  await expect(page.getByRole('heading', { name: 'All 2 places' })).toBeVisible();
   await page.getByRole('searchbox').fill('Northcote');
   await button(page, 'Show places near “Northcote”').click();
   await expect.poll(() => sent.some((url) => url.includes('circle:145.1,-37.8,'))).toBe(true); // only roughly

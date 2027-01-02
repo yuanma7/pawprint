@@ -93,8 +93,10 @@ function renderSource(): void {
   const checked = checkedOn
     ? `, checked ${fromKey(checkedOn).toLocaleDateString(PHONE, { day: 'numeric', month: 'short', year: 'numeric' })}`
     : '';
+  const isVenue = council.details.kind === 'venue';
   const isOnly = !hasDetails(detailsOf(place)) && !sharedPlaceFor(place);
-  byId('source-text').textContent = `${isOnly ? 'From' : 'Some of this is from'} ${name}${checked}. Follow the signs there, as rules can change.`;
+  byId('source-text').textContent = `${isOnly ? 'From' : 'Some of this is from'} ${name}${checked}. ${isVenue ? 'Ask when you arrive' : 'Follow the signs there'}, as rules can change.`;
+  byId('source-link').textContent = isVenue ? 'See where this is from' : 'See the council’s page';
   byId<HTMLAnchorElement>('source-link').href = url;
 }
 

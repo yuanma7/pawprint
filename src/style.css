@@ -992,6 +992,23 @@ h2 + .card {
   line-height: 20px;
 }
 
+.few-places {
+  margin-bottom: 8px;
+  padding: 16px;
+  border-radius: 20px;
+  background: var(--butter);
+  text-align: center;
+}
+
+.few-places .empty-title {
+  margin: 0;
+}
+
+.few-places .secondary {
+  margin-top: 12px;
+  background: var(--white);
+}
+
 .nearby-problem {
   padding: 48px 32px 24px;
 }

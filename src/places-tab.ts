@@ -13,6 +13,9 @@ import { findMe, kmBetween, type Position } from './whereabouts';
 
 const PER_PAGE = 10;
 const DISTANCES = [1, 3, 5]; // km
+// With fewer places than this close by, Nearby asks people to add one.
+const ENOUGH = 3;
+const CLOSE_KM = 5;
 const SORTS = { last: 'Last visit', most: 'Most walks', near: 'Nearest', name: 'Name, A to Z' };
 type Sort = keyof typeof SORTS;
 const NO_POSITION = 'Pawprint can’t see where you are. Allow your location for this site in your browser’s settings, then try again.';
@@ -135,9 +138,10 @@ export function renderPlaces(): void {
   renderAround(found.length, total);
   if (total === 0) return;
   const isNarrowed = count > 0 || group !== null || search.value.trim() !== '';
+  const isFew = renderFew(every, isNarrowed);
   byId('places-count').textContent = isNarrowed
     ? `${inList.length} of ${total} places`
-    : `${total} ${total === 1 ? 'place' : 'places'} ${!nearby ? 'you’ve been to' : around ? `near ${around.name}` : me ? 'near you' : 'to walk'}`;
+    : isFew ? `All ${total} places` : `${total} ${total === 1 ? 'place' : 'places'} ${!nearby ? 'you’ve been to' : around ? `near ${around.name}` : me ? 'near you' : 'to walk'}`;
   byId('places').replaceChildren(...inList.slice(0, shown).map(item));
   byId('places').hidden = inList.length === 0;
 
@@ -159,6 +163,18 @@ export function renderPlaces(): void {
   byId('sort-text').textContent = SORTS[currentSort()];
   byId('open-sort').setAttribute('aria-label', `Sort by, now ${SORTS[currentSort()]}`);
   void showMap(found, every);
+}
+
+/** Asks for the first places where there are few. Not during a search, which is about finding something else. */
+function renderFew(every: MyPlace[], isNarrowed: boolean): boolean {
+  const from = middle();
+  const close = from ? every.filter(({ place }) => kmBetween(from, place) <= CLOSE_KM).length : ENOUGH;
+  const isFew = nearby && !loading && !isNarrowed && close < ENOUGH;
+  byId('few-places').hidden = !isFew;
+  const where = around ? `near ${around.name}` : 'near you';
+  byId('few-places-title').textContent = close === 0 ? `No places ${where} yet` : `Only ${close} ${close === 1 ? 'place' : 'places'} ${where} so far`;
+  byId('add-first-place').textContent = close === 0 ? 'Add the first place' : 'Add a place';
+  return isFew;
 }
 
 // ---------- The map ----------
@@ -395,6 +411,7 @@ byId('more-places').addEventListener('click', () => {
   renderPlaces();
 });
 byId('first-walk').addEventListener('click', () => openNewWalk());
+byId('add-first-place').addEventListener('click', () => openNewWalk());
 
 async function loadNearby(): Promise<void> {
   if (!supabase || loading) return;
